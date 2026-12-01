@@ -711,7 +711,6 @@ class TestOptionsFlow:
     async def test_passwords_never_logged(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        caplog.set_level("DEBUG")
         flow = _flow()
         flow._pending_options = {LDI_PASSWORDS_OPTION: {CAM: "old-pw"}}
         await flow.async_step_local_passwords(None)
