@@ -7,6 +7,12 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+## [v18.3.3] - 2026-12-01
+
+### Changed
+
+- Internal test cleanup only (redundant log-level calls removed). No change in behaviour.
+
 ## [v18.3.2] - 2026-11-28
 
 ### Fixed
