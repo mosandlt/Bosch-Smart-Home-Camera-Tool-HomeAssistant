@@ -67,6 +67,7 @@ from .const import (
     with_jpeg_size,
 )
 from .dynamic_devices import register_dynamic_camera_listener
+from .ldi_go2rtc import lan_restream_url
 from .ldi_local import ensure_ldi_stream, ldi_serviceable, ldi_wanted
 from .ldi_snapshot import downscale_jpeg
 from .mjpeg_snapshot import fetch_mjpeg_snapshot
@@ -1150,6 +1151,18 @@ class BoschCamera(CoordinatorEntity, Camera):  # type: ignore[misc]
         # (UDP) — forcing TCP on REMOTE breaks Gen1 Eyes Outdoor cloud streams.
         is_local = live.get("_connection_type") == "LOCAL"
         self.stream_options = {"rtsp_transport": "tcp"} if is_local else {}
+        if is_local:
+            # Every reader (HLS worker, WebRTC) goes through one go2rtc stream
+            # so the camera sees a single RTSP session (#92). None = go2rtc
+            # unavailable: read the front-door directly as before. `force`:
+            # HA keeps this URL for the whole session, so a failure backoff
+            # left over from a transient go2rtc hiccup must not hand the HLS
+            # worker the front-door while WebRTC later reads the restream.
+            restream = await lan_restream_url(
+                self.coordinator, self._cam_id, url, force=True
+            )
+            if restream:
+                return restream
         # Audio track is ALWAYS kept in the stream now — switch.<cam>_audio is a
         # card-side mute preference (applied to video.muted), not a track toggle.
         # Stripping it here on a muted-at-start session would leave no track to

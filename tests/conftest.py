@@ -136,3 +136,21 @@ def mock_cloud_api_video_inputs() -> Generator[MagicMock, None, None]:
         ctx.__aexit__ = AsyncMock(return_value=None)
         session.return_value.get = MagicMock(return_value=ctx)
         yield session
+
+
+@pytest.fixture(autouse=True)
+def auto_no_lan_go2rtc_restream() -> Generator[None]:
+    """LOCAL sessions read the front-door directly unless a test opts in (#92).
+
+    `lan_restream_url` needs a real coordinator + go2rtc; the many stub
+    coordinators in the suite have neither, so default it to "go2rtc
+    unavailable" (None = the pre-#92 behaviour). tests/test_lan_go2rtc_restream.py
+    re-patches it per test to exercise the wiring.
+    """
+    with (
+        patch(
+            "custom_components.bosch_smart_camera.camera.lan_restream_url",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        yield

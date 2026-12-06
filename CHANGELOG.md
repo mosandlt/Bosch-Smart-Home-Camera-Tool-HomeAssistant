@@ -9,6 +9,10 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [v18.3.3] - 2026-12-01
 
+### Fixed
+
+- **LOCAL live view no longer breaks cameras that serve only one RTSP session (Gen1 Eyes Outdoor).** In LOCAL mode Home Assistant's HLS worker and go2rtc both read the camera's stream at the same time. Such a camera serves only one RTSP session, so both readers failed and the integration fell back to the cloud (REMOTE). The live view (HLS and WebRTC) now goes through a single go2rtc stream for every LOCAL camera, with a longer RTSP timeout and the unused ONVIF backchannel disabled. Without go2rtc the stream is read directly, as before. The Mini-NVR recorder and external-recorder URLs still read the camera on their own. Thanks to the reporter for the analysis and patch (#92).
+
 ### Changed
 
 - Internal test cleanup only (redundant log-level calls removed). No change in behaviour.

@@ -332,6 +332,36 @@ async def ensure_stream(
         return str(state["url"])
 
 
+# go2rtc as the single reader for LOCAL (TLS proxy) sessions too (#92). A Gen1
+# Eyes Outdoor serves one RTSP session; HA's HLS worker next to go2rtc broke
+# both ("Invalid data found when processing input", then REMOTE fallback).
+LAN_VARIANT = "lan"
+
+
+async def lan_restream_url(
+    coordinator: BoschCameraCoordinator,
+    cam_id: str,
+    source: str,
+    *,
+    force: bool = False,
+) -> str | None:
+    """go2rtc restream of a LOCAL session; None means read `source` directly.
+
+    `force` skips the failure backoff (see `ensure_stream`).
+    """
+    # Gen1 DESCRIBE (Digest round trip through the TLS proxy) takes up to ~8 s
+    # while go2rtc's default RTSP timeout is 5 s; the camera also stalls on the
+    # ONVIF backchannel SETUP go2rtc tries first. The integration has no
+    # go2rtc-backchannel consumer (talkback runs elsewhere), so it is disabled.
+    return await ensure_stream(
+        coordinator,
+        cam_id,
+        f"{source}#backchannel=0#timeout=20",
+        variant=LAN_VARIANT,
+        force=force,
+    )
+
+
 async def unregister_stream(coordinator: BoschCameraCoordinator, cam_id: str) -> None:
     """Remove the camera's stream from go2rtc and forget its state."""
     store: dict[str, dict[str, Any]] = (
