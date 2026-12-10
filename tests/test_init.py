@@ -21387,16 +21387,16 @@ class TestCameraList401DoubleFailure:
         session_mock.get = MagicMock(side_effect=_get)
 
         with (
-            pytest.raises(UpdateFailed, match="account/permission issue") as exc_info,
+            pytest.raises(
+                UpdateFailed, match="camera_list_authorization_failed"
+            ) as exc_info,
             patch(_PATCH_SESSION, new=AsyncMock(return_value=session_mock)),
         ):
             await BoschCameraCoordinator._async_update_data(coord)
 
-        message = str(exc_info.value)
-        assert "sh:authorization.failed" in message
-        assert "user is registered" in message
-        assert "Re-authenticating will not fix it" in message
-        assert "official Bosch Smart Camera App" in message
+        exc = exc_info.value
+        assert exc.translation_key == "camera_list_authorization_failed"
+        assert "user is registered" in exc.translation_placeholders["detail"]
 
 
 class TestCameraListHttpError:
@@ -21419,10 +21419,12 @@ class TestCameraListHttpError:
         session_mock.get = MagicMock(side_effect=_get)
 
         with (
-            pytest.raises(UpdateFailed, match="HTTP 500"),
+            pytest.raises(UpdateFailed) as exc,
             patch(_PATCH_SESSION, new=AsyncMock(return_value=session_mock)),
         ):
             await BoschCameraCoordinator._async_update_data(coord)
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "500"
 
     @pytest.mark.asyncio
     async def test_503_raises_update_failed_with_code(self):
@@ -21441,10 +21443,12 @@ class TestCameraListHttpError:
         session_mock.get = MagicMock(side_effect=_get)
 
         with (
-            pytest.raises(UpdateFailed, match="HTTP 503"),
+            pytest.raises(UpdateFailed) as exc,
             patch(_PATCH_SESSION, new=AsyncMock(return_value=session_mock)),
         ):
             await BoschCameraCoordinator._async_update_data(coord)
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "503"
 
 
 class TestFeatureFlags200:
@@ -27537,10 +27541,12 @@ class TestCamListRetryPaths:
         session.get = MagicMock(side_effect=_get)
 
         with (
-            pytest.raises(UpdateFailed, match="Camera list returned HTTP 500"),
+            pytest.raises(UpdateFailed) as exc,
             patch(_PATCH_SESSION, new=AsyncMock(return_value=session)),
         ):
             await BoschCameraCoordinator._async_update_data(coord)
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "500"
 
         assert call_count[0] == 2, (
             "Both calls must have been made (initial 401 + retry 500)"
@@ -39972,7 +39978,9 @@ class TestTokenRefreshEarlyReturns:
         )
         with pytest.raises(UpdateFailed) as exc:
             await BoschCameraCoordinator._refresh_token_locked(coord)
-        assert "outage" in str(exc.value).lower()
+        assert exc.value.translation_key == "token_auth_server_outage_backoff"
+        assert exc.value.translation_placeholders["count"] == "2"
+        assert 0 < int(exc.value.translation_placeholders["remaining"]) <= 60
 
     @pytest.mark.asyncio
     async def test_no_refresh_token_raises_config_entry_auth_failed(self):
@@ -39986,7 +39994,7 @@ class TestTokenRefreshEarlyReturns:
         )
         with pytest.raises(ConfigEntryAuthFailed) as exc:
             await BoschCameraCoordinator._refresh_token_locked(coord)
-        assert "no_refresh_token" in str(exc.value)
+        assert exc.value.translation_key == "no_refresh_token"
 
 
 class TestTokenRefreshHardErrors:
@@ -40450,7 +40458,7 @@ class TestTokenRefreshDirectNetworkError:
             coord = _make_coord_token_refresh()
             with pytest.raises(UpdateFailed) as exc:
                 await BoschCameraCoordinator._refresh_token_locked(coord)
-        assert "network error" in str(exc.value).lower()
+        assert exc.value.translation_key == "token_refresh_network_error"
         assert coord._token_timeout_fail_count == 3
         assert coord._token_fail_count == 0
 
@@ -40479,7 +40487,7 @@ class TestTokenRefreshDirectNetworkError:
             coord = _make_coord_token_refresh()
             with pytest.raises(UpdateFailed) as exc:
                 await BoschCameraCoordinator._refresh_token_locked(coord)
-        assert "network error" in str(exc.value).lower()
+        assert exc.value.translation_key == "token_refresh_network_error"
         assert coord._token_timeout_fail_count == 3
         assert coord._token_fail_count == 0
 
@@ -40534,7 +40542,7 @@ class TestTokenRefreshTimeout:
         # Bounded by the (shortened) ceiling, nowhere near the ~49s
         # worst case the loop could previously run unbounded to.
         assert elapsed < 2
-        assert "timed out" in str(exc.value).lower()
+        assert exc.value.translation_key == "token_refresh_timeout"
         # A timeout must NEVER touch the reauth-escalation counter — only
         # its own dedicated counter (backported from the Core PR's Copilot
         # review round 4, 2026-07-27).

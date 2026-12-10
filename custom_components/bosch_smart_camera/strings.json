@@ -52,7 +52,8 @@
       "token_exchange_failed": "Login failed — the code may have expired. Try again.",
       "cannot_connect": "Cannot connect to Bosch servers.",
       "timeout": "Connection timed out.",
-      "invalid_cloud_api_override": "The custom camera-API URL must start with https://"
+      "invalid_cloud_api_override": "The custom camera-API URL must start with https://",
+      "camera_access_denied": "Login succeeded, but Bosch rejected camera API access for this account. Open the official Bosch Smart Camera app, complete any registration or terms-of-service screen it shows, then try again."
     },
     "abort": {
       "already_configured": "Already configured.",
@@ -568,6 +569,24 @@
       },
       "ai_analysis": {
         "name": "AI camera analysis"
+      },
+      "notification_type_movement": {
+        "name": "Movement notifications"
+      },
+      "notification_type_person": {
+        "name": "Person notifications"
+      },
+      "notification_type_audio": {
+        "name": "Audio notifications"
+      },
+      "notification_type_trouble": {
+        "name": "Trouble notifications (push)"
+      },
+      "notification_type_camera_alarm": {
+        "name": "Camera alarm notifications"
+      },
+      "notification_type_trouble_email": {
+        "name": "Trouble notifications (email)"
       }
     },
     "number": {
@@ -1135,6 +1154,27 @@
     },
     "token_refresh_failed_repeatedly": {
       "message": "Token refresh failed repeatedly — please re-authenticate via the Reconfigure button on the integration card."
+    },
+    "token_auth_server_outage_backoff": {
+      "message": "Bosch auth server outage — next retry in {remaining}s (outage count: {count})"
+    },
+    "token_refresh_timeout": {
+      "message": "Token refresh timed out after 15s — will retry"
+    },
+    "token_auth_server_outage_retry": {
+      "message": "Bosch auth server outage — will retry in {backoff}s"
+    },
+    "token_refresh_network_error": {
+      "message": "Token refresh failed — network error, will retry"
+    },
+    "token_refresh_failed_retry": {
+      "message": "Token refresh failed — will retry"
+    },
+    "camera_list_http_error": {
+      "message": "Camera list returned HTTP {status}"
+    },
+    "camera_list_authorization_failed": {
+      "message": "Bosch rejected the camera API with 'sh:authorization.failed' ({detail}) — this is an account/permission issue on Bosch's side, not a login problem. Re-authenticating will not fix it. Open the official Bosch Smart Camera App and complete any registration or terms-of-service screen it shows on next login — this integration only logs in and does not perform that separate camera-account registration step. If no such screen appears, contact Bosch support."
     }
   },
   "issues": {

@@ -52,7 +52,8 @@
       "token_exchange_failed": "Anmeldung fehlgeschlagen — Code möglicherweise abgelaufen. Erneut versuchen.",
       "cannot_connect": "Verbindung zu Bosch-Servern fehlgeschlagen.",
       "timeout": "Zeitüberschreitung.",
-      "invalid_cloud_api_override": "Die eigene Kamera-API-URL muss mit https:// beginnen"
+      "invalid_cloud_api_override": "Die eigene Kamera-API-URL muss mit https:// beginnen",
+      "camera_access_denied": "Anmeldung erfolgreich, aber Bosch hat den Kamera-API-Zugriff für dieses Konto abgelehnt. Öffne die offizielle Bosch Smart Camera App, schließe dort jeden angezeigten Registrierungs- oder Nutzungsbedingungs-Bildschirm ab und versuche es erneut."
     },
     "abort": {
       "already_configured": "Bereits konfiguriert.",
@@ -568,6 +569,24 @@
       },
       "ai_analysis": {
         "name": "KI-Kamera-Analyse"
+      },
+      "notification_type_movement": {
+        "name": "Bewegungsbenachrichtigungen"
+      },
+      "notification_type_person": {
+        "name": "Personenbenachrichtigungen"
+      },
+      "notification_type_audio": {
+        "name": "Audiobenachrichtigungen"
+      },
+      "notification_type_trouble": {
+        "name": "Störungsbenachrichtigungen (Push)"
+      },
+      "notification_type_camera_alarm": {
+        "name": "Kamera-Alarm-Benachrichtigungen"
+      },
+      "notification_type_trouble_email": {
+        "name": "Störungsbenachrichtigungen (E-Mail)"
       }
     },
     "number": {
@@ -1135,6 +1154,27 @@
     },
     "token_refresh_failed_repeatedly": {
       "message": "Token-Erneuerung wiederholt fehlgeschlagen — bitte melde dich über die Schaltfläche **Reconfigure** auf der Integrations-Karte erneut an."
+    },
+    "token_auth_server_outage_backoff": {
+      "message": "Ausfall des Bosch-Anmeldeservers — nächster Versuch in {remaining}s (Anzahl Ausfälle: {count})"
+    },
+    "token_refresh_timeout": {
+      "message": "Token-Erneuerung nach 15s abgelaufen — es wird erneut versucht"
+    },
+    "token_auth_server_outage_retry": {
+      "message": "Ausfall des Bosch-Anmeldeservers — neuer Versuch in {backoff}s"
+    },
+    "token_refresh_network_error": {
+      "message": "Token-Erneuerung fehlgeschlagen — Netzwerkfehler, es wird erneut versucht"
+    },
+    "token_refresh_failed_retry": {
+      "message": "Token-Erneuerung fehlgeschlagen — es wird erneut versucht"
+    },
+    "camera_list_http_error": {
+      "message": "Kameraliste lieferte HTTP {status}"
+    },
+    "camera_list_authorization_failed": {
+      "message": "Bosch hat die Kamera-API mit 'sh:authorization.failed' ({detail}) abgelehnt — das ist ein Konto-/Berechtigungsproblem auf Bosch-Seite, kein Anmeldeproblem. Eine erneute Anmeldung behebt es nicht. Öffne die offizielle Bosch Smart Camera App und schließe dort bei der nächsten Anmeldung jeden angezeigten Registrierungs- oder Nutzungsbedingungs-Bildschirm ab — diese Integration meldet sich nur an und führt die separate Kamerakonto-Registrierung nicht durch. Erscheint kein solcher Bildschirm, wende dich an den Bosch-Support."
     }
   },
   "issues": {

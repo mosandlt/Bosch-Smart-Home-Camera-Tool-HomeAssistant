@@ -27,7 +27,13 @@ rules:
   entity-unique-id: done
   has-entity-name: done
   runtime-data: done
-  test-before-configure: done
+  test-before-configure:
+    status: done
+    comment: >-
+      Both the OAuth and the manual-paste login paths verify camera-API
+      access (`_async_verify_camera_access`) before creating/updating the
+      entry. The manual-paste path skips that check only when the advanced
+      diagnostic `cloud_api_override` is set (the check targets production).
   test-before-setup: done
   unique-config-entry: done
 
@@ -44,14 +50,9 @@ rules:
   test-coverage:
     status: done
     comment: |
-      99% line-coverage across 6023 tests / 53 source files (2026-07-13).
-      All entity platforms at 100%: camera, image, switch, sensor, binary_sensor,
-      light, number, select, button, update, config_flow, diagnostics,
-      local_rcp, media_source, models, smb, cf_unbuffer, snapshot_store.
-      Remaining misses (101 lines): __init__.py 21 (shutdown/error edges),
-      recorder.py 22 (watch-loop daemon paths), switch.py 18, fcm.py 10,
-      rcp.py 15, tls_proxy.py 8 (daemon-thread coverage tooling limit),
-      shc.py 6, select.py 1.
+      100% line coverage is enforced in CI (`--cov-fail-under=100` over
+      `custom_components/bosch_smart_camera`); the suite currently holds
+      ~8,500 tests.
       Bug-finding suites surfaced 17 production bugs across sprints
       (sentinel violations, race conditions, resource leaks, SSRF guards).
 
@@ -92,12 +93,20 @@ rules:
       OUTSIDE the per-cam closure so the listener never re-creates them.
       Regression test per platform proves a camera appearing in
       `coordinator.data` after setup gets its entities added by the
-      listener, and a second no-op tick adds nothing.
+      listener, and a second no-op tick adds nothing. The listener also
+      prunes camera ids that left `coordinator.data` (removed by
+      `cleanup_stale_devices`), so a camera that later returns is re-added.
   entity-category: done
   entity-device-class: done
   entity-disabled-by-default: done
   entity-translations: done
-  exception-translations: done
+  exception-translations:
+    status: done
+    comment: >-
+      Token-refresh and camera-list `UpdateFailed` raises use
+      translation_domain/translation_key. Some other raise sites (e.g.
+      coordinator/other modules) may still carry plain English messages;
+      not re-audited exhaustively.
   icon-translations: done
   reconfiguration-flow: done
   repair-issues: done

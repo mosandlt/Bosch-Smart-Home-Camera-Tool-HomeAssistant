@@ -795,10 +795,6 @@ class BoschMotionSensitivitySensor(BoschSensorEntity):
     ) -> None:
         super().__init__(coordinator, cam_id, entry, MOTION_SENSITIVITY_DESCRIPTION)
 
-    @property
-    def name(self) -> str:
-        return f"Bosch {self._cam_title} Motion Sensitivity"
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 _LAST_EVENT_TYPE_OPTIONS: list[str] = [
@@ -857,10 +853,6 @@ class BoschLastEventTypeSensor(BoschSensorEntity):
     ) -> None:
         super().__init__(coordinator, cam_id, entry, LAST_EVENT_TYPE_DESCRIPTION)
 
-    @property
-    def name(self) -> str:
-        return f"Bosch {self._cam_title} Last Event Type"
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 def _movement_events_today_value(entity: BoschSensorEntity) -> int:
@@ -894,10 +886,6 @@ class BoschMovementEventsTodaySensor(BoschSensorEntity):
     ) -> None:
         super().__init__(coordinator, cam_id, entry, MOVEMENT_EVENTS_TODAY_DESCRIPTION)
 
-    @property
-    def name(self) -> str:
-        return f"Bosch {self._cam_title} Movement Events Today"
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 def _audio_events_today_value(entity: BoschSensorEntity) -> int:
@@ -930,10 +918,6 @@ class BoschAudioEventsTodaySensor(BoschSensorEntity):
         self, coordinator: BoschCameraCoordinator, cam_id: str, entry: ConfigEntry
     ) -> None:
         super().__init__(coordinator, cam_id, entry, AUDIO_EVENTS_TODAY_DESCRIPTION)
-
-    @property
-    def name(self) -> str:
-        return f"Bosch {self._cam_title} Audio Events Today"
 
 
 # ─────────────────────────────────────────────────────────────────────────────

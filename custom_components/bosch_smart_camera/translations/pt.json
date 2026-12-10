@@ -52,7 +52,8 @@
       "token_exchange_failed": "Login falhado — o código pode ter expirado. Tente novamente.",
       "cannot_connect": "Não é possível ligar aos servidores Bosch.",
       "timeout": "Tempo limite de ligação excedido.",
-      "invalid_cloud_api_override": "O URL de API de câmara personalizado deve começar por https://"
+      "invalid_cloud_api_override": "O URL de API de câmara personalizado deve começar por https://",
+      "camera_access_denied": "Início de sessão concluído, mas a Bosch rejeitou o acesso à API das câmaras para esta conta. Abra a app oficial Bosch Smart Camera, conclua qualquer ecrã de registo ou termos de utilização apresentado e tente novamente."
     },
     "abort": {
       "already_configured": "Já configurado.",
@@ -504,6 +505,24 @@
       },
       "ai_analysis": {
         "name": "Análise de câmara por IA"
+      },
+      "notification_type_movement": {
+        "name": "Notificações de movimento"
+      },
+      "notification_type_person": {
+        "name": "Notificações de pessoa"
+      },
+      "notification_type_audio": {
+        "name": "Notificações de áudio"
+      },
+      "notification_type_trouble": {
+        "name": "Notificações de falha (push)"
+      },
+      "notification_type_camera_alarm": {
+        "name": "Notificações de alarme da câmara"
+      },
+      "notification_type_trouble_email": {
+        "name": "Notificações de falha (e-mail)"
       }
     },
     "number": {
@@ -1057,6 +1076,27 @@
     },
     "token_refresh_failed_repeatedly": {
       "message": "A renovação do token falhou repetidamente — reautentique-se através do botão **Reconfigurar** no cartão de integração."
+    },
+    "token_auth_server_outage_backoff": {
+      "message": "Falha no servidor de autenticação da Bosch — próxima tentativa em {remaining}s (número de falhas: {count})"
+    },
+    "token_refresh_timeout": {
+      "message": "A renovação do token excedeu o tempo após 15s — será repetida"
+    },
+    "token_auth_server_outage_retry": {
+      "message": "Falha no servidor de autenticação da Bosch — nova tentativa em {backoff}s"
+    },
+    "token_refresh_network_error": {
+      "message": "Falha na renovação do token — erro de rede, será repetida"
+    },
+    "token_refresh_failed_retry": {
+      "message": "Falha na renovação do token — será repetida"
+    },
+    "camera_list_http_error": {
+      "message": "A lista de câmaras devolveu HTTP {status}"
+    },
+    "camera_list_authorization_failed": {
+      "message": "A Bosch rejeitou a API das câmaras com 'sh:authorization.failed' ({detail}) — é um problema de conta/permissões do lado da Bosch, não de início de sessão. Autenticar novamente não o resolve. Abra a app oficial Bosch Smart Camera e conclua qualquer ecrã de registo ou termos de utilização apresentado no próximo início de sessão — esta integração apenas inicia sessão e não efetua esse registo separado da conta de câmara. Se nenhum ecrã aparecer, contacte o suporte da Bosch."
     }
   },
   "issues": {

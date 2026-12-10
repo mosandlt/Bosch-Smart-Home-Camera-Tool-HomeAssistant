@@ -52,7 +52,8 @@
       "token_exchange_failed": "Вхід не виконано — код міг закінчитися. Спробуйте ще раз.",
       "cannot_connect": "Неможливо підключитися до серверів Bosch.",
       "timeout": "Час очікування з'єднання минув.",
-      "invalid_cloud_api_override": "Власний URL API камери повинен починатися з https://"
+      "invalid_cloud_api_override": "Власний URL API камери повинен починатися з https://",
+      "camera_access_denied": "Вхід виконано, але Bosch відхилив доступ до API камер для цього облікового запису. Відкрийте офіційний застосунок Bosch Smart Camera, завершіть будь-який показаний екран реєстрації чи умов користування та спробуйте ще раз."
     },
     "abort": {
       "already_configured": "Вже налаштовано.",
@@ -504,6 +505,24 @@
       },
       "ai_analysis": {
         "name": "ШІ-аналіз камери"
+      },
+      "notification_type_movement": {
+        "name": "Сповіщення про рух"
+      },
+      "notification_type_person": {
+        "name": "Сповіщення про людину"
+      },
+      "notification_type_audio": {
+        "name": "Аудіосповіщення"
+      },
+      "notification_type_trouble": {
+        "name": "Сповіщення про несправність (push)"
+      },
+      "notification_type_camera_alarm": {
+        "name": "Сповіщення про тривогу камери"
+      },
+      "notification_type_trouble_email": {
+        "name": "Сповіщення про несправність (e-mail)"
       }
     },
     "number": {
@@ -1057,6 +1076,27 @@
     },
     "token_refresh_failed_repeatedly": {
       "message": "Оновлення токена неодноразово завершувалося невдачею — повторно автентифікуйтеся за допомогою кнопки **Reconfigure** на картці інтеграції."
+    },
+    "token_auth_server_outage_backoff": {
+      "message": "Збій сервера автентифікації Bosch — наступна спроба через {remaining}с (кількість збоїв: {count})"
+    },
+    "token_refresh_timeout": {
+      "message": "Оновлення токена не завершилося за 15с — буде повторено"
+    },
+    "token_auth_server_outage_retry": {
+      "message": "Збій сервера автентифікації Bosch — повторна спроба через {backoff}с"
+    },
+    "token_refresh_network_error": {
+      "message": "Не вдалося оновити токен — помилка мережі, буде повторено"
+    },
+    "token_refresh_failed_retry": {
+      "message": "Не вдалося оновити токен — буде повторено"
+    },
+    "camera_list_http_error": {
+      "message": "Список камер повернув HTTP {status}"
+    },
+    "camera_list_authorization_failed": {
+      "message": "Bosch відхилив API камер з помилкою 'sh:authorization.failed' ({detail}) — це проблема облікового запису/прав на стороні Bosch, а не входу. Повторна автентифікація її не виправить. Відкрийте офіційний застосунок Bosch Smart Camera і пройдіть будь-який екран реєстрації чи умов користування під час наступного входу — ця інтеграція лише виконує вхід і не виконує окрему реєстрацію облікового запису камери. Якщо такого екрана немає, зверніться до підтримки Bosch."
     }
   },
   "issues": {

@@ -61,13 +61,11 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "F401", "F811", "F841", "E402", "B011", "B017"]
 "scripts/**" = ["S", "T201"]
-# E402 stays globally enforced; these four HA-layout modules intentionally place
-# module-level imports after code: camera.py calls urllib3.disable_warnings()
-# before its homeassistant imports (private-CA TLS); __init__.py / config_flow.py
+# E402 stays globally enforced; these three HA-layout modules intentionally place
+# module-level imports after code: __init__.py / config_flow.py
 # import sibling modules lazily after a constant + helper to avoid circular
 # imports; sensor.py defers `import re as _re_inst` to the bottom of the module.
 "custom_components/bosch_smart_camera/__init__.py" = ["E402"]
-"custom_components/bosch_smart_camera/camera.py" = ["E402"]
 "custom_components/bosch_smart_camera/config_flow.py" = ["E402"]
 "custom_components/bosch_smart_camera/sensor.py" = ["E402"]
 

@@ -802,7 +802,34 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
                     # one this integration talks to.
                     if cloud_api_override:
                         new_data["cloud_api_override"] = cloud_api_override.rstrip("/")
+                    # test-before-configure: same camera-access check as the
+                    # OAuth path. Skipped when the diagnostic override is set —
+                    # the check talks to the production camera API, which is
+                    # exactly what that escape hatch exists to bypass.
+                    # A stored override on the entry being reauthed /
+                    # reconfigured is merged back in below, so it counts too.
+                    stored_override: object = ""
                     if self.source == config_entries.SOURCE_REAUTH:
+                        stored_override = self._get_reauth_entry().data.get(
+                            "cloud_api_override"
+                        )
+                    elif self.source == config_entries.SOURCE_RECONFIGURE:
+                        stored_override = self._get_reconfigure_entry().data.get(
+                            "cloud_api_override"
+                        )
+                    has_override = bool(cloud_api_override) or (
+                        isinstance(stored_override, str) and bool(stored_override)
+                    )
+                    camera_access: bool | None = True
+                    if not has_override:
+                        camera_access = await self._async_verify_camera_access(
+                            new_data["bearer_token"]
+                        )
+                    if camera_access is False:
+                        errors["base"] = "camera_access_denied"
+                    elif camera_access is None:
+                        errors["base"] = "cannot_connect"
+                    elif self.source == config_entries.SOURCE_REAUTH:
                         existing = self._get_reauth_entry()
                         self.hass.config_entries.async_update_entry(
                             existing, data={**existing.data, **new_data}
@@ -811,7 +838,7 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
                             existing.entry_id
                         )
                         return self.async_abort(reason="reauth_successful")
-                    if self.source == config_entries.SOURCE_RECONFIGURE:
+                    elif self.source == config_entries.SOURCE_RECONFIGURE:
                         existing = self._get_reconfigure_entry()
                         self.hass.config_entries.async_update_entry(
                             existing, data={**existing.data, **new_data}
@@ -820,9 +847,10 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
                             existing.entry_id
                         )
                         return self.async_abort(reason="reconfigure_successful")
-                    return self.async_create_entry(
-                        title="Bosch Smart Home Camera", data=new_data
-                    )
+                    else:
+                        return self.async_create_entry(
+                            title="Bosch Smart Home Camera", data=new_data
+                        )
 
         return self.async_show_form(
             step_id="manual_paste",

@@ -147,7 +147,7 @@
           "online": "mdi:camera"
         }
       },
-      "fcm_push_status": {
+      "push_status": {
         "default": "mdi:bell-off",
         "state": {
           "fcm_push": "mdi:bell-ring",
@@ -196,9 +196,6 @@
       },
       "audio_events_today": {
         "default": "mdi:volume-vibrate"
-      },
-      "push_status": {
-        "default": "mdi:bell-ring-outline"
       },
       "cloud_maintenance": {
         "default": "mdi:cloud-alert"

@@ -10547,3 +10547,37 @@ async def test_soft_fading_failures(caplog, error, logged):
 
     assert ("Soft fading error" in caplog.text) is logged
     assert coord.global_lighting_cache[CAM_ID] == {"darknessThreshold": 0.5}
+
+
+@pytest.mark.parametrize(
+    ("ntype", "tkey"),
+    [
+        ("movement", "notification_type_movement"),
+        ("person", "notification_type_person"),
+        ("audio", "notification_type_audio"),
+        ("trouble", "notification_type_trouble"),
+        ("cameraAlarm", "notification_type_camera_alarm"),
+        ("troubleEmail", "notification_type_trouble_email"),
+    ],
+)
+def test_notif_type_switch_name_comes_from_translation_key(ntype, tkey):
+    """No hardcoded `_attr_name` may beat the translation_key; every key must
+    exist in strings.json (has-entity-name / entity-translations)."""
+    import json
+    from pathlib import Path
+
+    from custom_components.bosch_smart_camera.switch import BoschNotificationTypeSwitch
+
+    coord = _coord(notifications_cache={})
+    entry = SimpleNamespace(entry_id="e1")
+    sw = BoschNotificationTypeSwitch(coord, CAM_ID, entry, ntype)
+    assert sw.translation_key == tkey
+    assert "_attr_name" not in vars(sw)
+    assert sw.unique_id == f"bosch_shc_camera_{CAM_ID}_notif_{ntype}"
+    strings = json.loads(
+        (
+            Path(__file__).parent.parent
+            / "custom_components/bosch_smart_camera/strings.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert tkey in strings["entity"]["switch"]

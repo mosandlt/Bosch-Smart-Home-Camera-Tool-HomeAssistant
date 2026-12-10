@@ -52,7 +52,8 @@
       "token_exchange_failed": "登录失败 — 授权码可能已过期。请重试。",
       "cannot_connect": "无法连接至 Bosch 服务器。",
       "timeout": "连接超时。",
-      "invalid_cloud_api_override": "自定义摄像头 API URL 必须以 https:// 开头"
+      "invalid_cloud_api_override": "自定义摄像头 API URL 必须以 https:// 开头",
+      "camera_access_denied": "登录成功，但 Bosch 拒绝了此账户对摄像头 API 的访问。请打开官方 Bosch Smart Camera 应用，完成其显示的任何注册或使用条款界面，然后重试。"
     },
     "abort": {
       "already_configured": "已配置。",
@@ -504,6 +505,24 @@
       },
       "ai_analysis": {
         "name": "AI 摄像头分析"
+      },
+      "notification_type_movement": {
+        "name": "移动通知"
+      },
+      "notification_type_person": {
+        "name": "人员通知"
+      },
+      "notification_type_audio": {
+        "name": "音频通知"
+      },
+      "notification_type_trouble": {
+        "name": "故障通知（推送）"
+      },
+      "notification_type_camera_alarm": {
+        "name": "摄像头警报通知"
+      },
+      "notification_type_trouble_email": {
+        "name": "故障通知（电子邮件）"
       }
     },
     "number": {
@@ -1057,6 +1076,27 @@
     },
     "token_refresh_failed_repeatedly": {
       "message": "令牌续期多次失败 — 请通过集成卡片上的**重新配置**按钮重新进行身份验证。"
+    },
+    "token_auth_server_outage_backoff": {
+      "message": "Bosch 认证服务器故障 — {remaining} 秒后重试（故障次数：{count}）"
+    },
+    "token_refresh_timeout": {
+      "message": "令牌刷新在 15 秒后超时 — 将重试"
+    },
+    "token_auth_server_outage_retry": {
+      "message": "Bosch 认证服务器故障 — {backoff} 秒后重试"
+    },
+    "token_refresh_network_error": {
+      "message": "令牌刷新失败 — 网络错误，将重试"
+    },
+    "token_refresh_failed_retry": {
+      "message": "令牌刷新失败 — 将重试"
+    },
+    "camera_list_http_error": {
+      "message": "摄像头列表返回 HTTP {status}"
+    },
+    "camera_list_authorization_failed": {
+      "message": "Bosch 以 'sh:authorization.failed'（{detail}）拒绝了摄像头 API — 这是 Bosch 方面的账户/权限问题，而非登录问题，重新认证无法解决。请打开官方 Bosch Smart Camera 应用，并完成下次登录时显示的任何注册或使用条款界面 — 本集成仅负责登录，不执行该单独的摄像头账户注册步骤。如果没有出现此类界面，请联系 Bosch 支持。"
     }
   },
   "issues": {

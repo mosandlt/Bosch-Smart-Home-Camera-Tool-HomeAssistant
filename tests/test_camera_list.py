@@ -145,8 +145,10 @@ class TestFetchCameraListTimeoutRetry:
         coord = _make_coord()
         session = _make_session(_make_resp(500))
 
-        with pytest.raises(UpdateFailed, match="HTTP 500"):
+        with pytest.raises(UpdateFailed) as exc:
             await fetch_camera_list(coord, session, HEADERS, "old-token")
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "500"
 
         assert session.get.call_count == 1
 
@@ -162,8 +164,10 @@ class TestFetchCameraListNon200:
         coord = _make_coord()
         session = _make_session(_make_resp(500))
 
-        with pytest.raises(UpdateFailed, match="HTTP 500"):
+        with pytest.raises(UpdateFailed) as exc:
             await fetch_camera_list(coord, session, HEADERS, "old-token")
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "500"
 
         coord._async_refresh_maintenance.assert_called_once_with(reactive=True)
         coord.async_outage_ping_all.assert_called_once_with()
@@ -180,8 +184,10 @@ class TestFetchCameraListNon200:
         del coord.async_outage_ping_all
         session = _make_session(_make_resp(503))
 
-        with pytest.raises(UpdateFailed, match="HTTP 503"):
+        with pytest.raises(UpdateFailed) as exc:
             await fetch_camera_list(coord, session, HEADERS, "old-token")
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "503"
 
 
 class TestFetchCameraList401Retry:
@@ -217,8 +223,10 @@ class TestFetchCameraList401Retry:
         )
         session = _make_session(_make_resp(401), _make_resp(401, text_data=body))
 
-        with pytest.raises(UpdateFailed, match=r"sh:authorization\.failed"):
+        with pytest.raises(UpdateFailed) as exc:
             await fetch_camera_list(coord, session, HEADERS, "old-token")
+        assert exc.value.translation_key == "camera_list_authorization_failed"
+        assert exc.value.translation_placeholders["detail"] == "missing permission"
 
     @pytest.mark.asyncio
     async def test_401_then_401_auth_failed_body_without_message_falls_back(self):
@@ -230,8 +238,10 @@ class TestFetchCameraList401Retry:
         body = json.dumps({"error": "sh:authorization.failed"})
         session = _make_session(_make_resp(401), _make_resp(401, text_data=body))
 
-        with pytest.raises(UpdateFailed, match="no detail"):
+        with pytest.raises(UpdateFailed) as exc:
             await fetch_camera_list(coord, session, HEADERS, "old-token")
+        assert exc.value.translation_key == "camera_list_authorization_failed"
+        assert exc.value.translation_placeholders["detail"] == "no detail"
 
     @pytest.mark.asyncio
     async def test_401_then_401_with_unparseable_body_falls_back_to_generic(self):
@@ -250,8 +260,10 @@ class TestFetchCameraList401Retry:
         coord = _make_coord()
         session = _make_session(_make_resp(401), _make_resp(503))
 
-        with pytest.raises(UpdateFailed, match="HTTP 503"):
+        with pytest.raises(UpdateFailed) as exc:
             await fetch_camera_list(coord, session, HEADERS, "old-token")
+        assert exc.value.translation_key == "camera_list_http_error"
+        assert exc.value.translation_placeholders["status"] == "503"
 
 
 class TestFetchCameraListCloudApiOverride:
@@ -277,3 +289,28 @@ class TestFetchCameraListCloudApiOverride:
 
         called_url = session.get.call_args[0][0]
         assert called_url.startswith("https://residential.cbs.boschsecurity.com")
+
+
+def test_exception_translation_keys_have_placeholders_in_strings():
+    """UpdateFailed translation keys used by camera_list/token_auth exist in
+    strings.json and their placeholders match what the raise sites pass."""
+    import json
+    from pathlib import Path
+
+    exc = json.loads(
+        (
+            Path(__file__).parent.parent
+            / "custom_components/bosch_smart_camera/strings.json"
+        ).read_text(encoding="utf-8")
+    )["exceptions"]
+    assert "{status}" in exc["camera_list_http_error"]["message"]
+    assert "{detail}" in exc["camera_list_authorization_failed"]["message"]
+    assert "{remaining}" in exc["token_auth_server_outage_backoff"]["message"]
+    assert "{count}" in exc["token_auth_server_outage_backoff"]["message"]
+    assert "{backoff}" in exc["token_auth_server_outage_retry"]["message"]
+    for key in (
+        "token_refresh_timeout",
+        "token_refresh_network_error",
+        "token_refresh_failed_retry",
+    ):
+        assert exc[key]["message"]

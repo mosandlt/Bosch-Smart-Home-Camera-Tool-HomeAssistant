@@ -109,7 +109,11 @@ async def fetch_camera_list(
                                 _outage_ping(),
                                 name="bosch_shc_camera_camera_list_outage_ping",
                             )
-                        raise UpdateFailed(f"Camera list returned HTTP {resp.status}")
+                        raise UpdateFailed(
+                            translation_domain=DOMAIN,
+                            translation_key="camera_list_http_error",
+                            translation_placeholders={"status": str(resp.status)},
+                        )
                     else:
                         cam_list = await resp.json()
             break
@@ -160,15 +164,11 @@ async def fetch_camera_list(
                         # permanently rejected camera-API token. Re-authenticating
                         # only repeats the login step, so it cannot fix this.
                         raise UpdateFailed(
-                            "Bosch rejected the camera API with "
-                            f"'sh:authorization.failed' ({body_json.get('message', 'no detail')}) "
-                            "— this is an account/permission issue on Bosch's side, not a "
-                            "login problem. Re-authenticating will not fix it. Open the "
-                            "official Bosch Smart Camera App and complete any registration "
-                            "or terms-of-service screen it shows on next login — this "
-                            "integration only logs in and does not perform that separate "
-                            "camera-account registration step. If no such screen appears, "
-                            "contact Bosch support."
+                            translation_domain=DOMAIN,
+                            translation_key="camera_list_authorization_failed",
+                            translation_placeholders={
+                                "detail": str(body_json.get("message", "no detail"))
+                            },
                         )
                     # A genuinely renewed-then-still-rejected token means
                     # re-authentication is required — ConfigEntryAuthFailed
@@ -182,7 +182,11 @@ async def fetch_camera_list(
                         translation_key="token_expired_renewal_failed",
                     )
                 if resp2.status != 200:
-                    raise UpdateFailed(f"Camera list returned HTTP {resp2.status}")
+                    raise UpdateFailed(
+                        translation_domain=DOMAIN,
+                        translation_key="camera_list_http_error",
+                        translation_placeholders={"status": str(resp2.status)},
+                    )
                 cam_list = await resp2.json()
 
     return cam_list, token, headers

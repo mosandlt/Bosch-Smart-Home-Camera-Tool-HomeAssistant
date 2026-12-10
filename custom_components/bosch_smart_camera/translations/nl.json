@@ -52,7 +52,8 @@
       "token_exchange_failed": "Aanmelden mislukt — de code is mogelijk verlopen. Probeer opnieuw.",
       "cannot_connect": "Verbinding met Bosch-servers mislukt.",
       "timeout": "Verbindingstime-out.",
-      "invalid_cloud_api_override": "De aangepaste camera-API-URL moet beginnen met https://"
+      "invalid_cloud_api_override": "De aangepaste camera-API-URL moet beginnen met https://",
+      "camera_access_denied": "Aanmelden gelukt, maar Bosch heeft de toegang tot de camera-API voor dit account geweigerd. Open de officiële Bosch Smart Camera-app, voltooi elk getoond registratie- of gebruiksvoorwaardenscherm en probeer het opnieuw."
     },
     "abort": {
       "already_configured": "Al geconfigureerd.",
@@ -504,6 +505,24 @@
       },
       "ai_analysis": {
         "name": "AI-camera-analyse"
+      },
+      "notification_type_movement": {
+        "name": "Bewegingsmeldingen"
+      },
+      "notification_type_person": {
+        "name": "Persoonsmeldingen"
+      },
+      "notification_type_audio": {
+        "name": "Audiomeldingen"
+      },
+      "notification_type_trouble": {
+        "name": "Storingsmeldingen (push)"
+      },
+      "notification_type_camera_alarm": {
+        "name": "Camera-alarmmeldingen"
+      },
+      "notification_type_trouble_email": {
+        "name": "Storingsmeldingen (e-mail)"
       }
     },
     "number": {
@@ -1057,6 +1076,27 @@
     },
     "token_refresh_failed_repeatedly": {
       "message": "Token-vernieuwing herhaaldelijk mislukt — verifieer opnieuw via de knop **Opnieuw configureren** op de integratiekaart."
+    },
+    "token_auth_server_outage_backoff": {
+      "message": "Storing van de Bosch-authenticatieserver — volgende poging over {remaining}s (aantal storingen: {count})"
+    },
+    "token_refresh_timeout": {
+      "message": "Token vernieuwen na 15s verlopen — er wordt opnieuw geprobeerd"
+    },
+    "token_auth_server_outage_retry": {
+      "message": "Storing van de Bosch-authenticatieserver — nieuwe poging over {backoff}s"
+    },
+    "token_refresh_network_error": {
+      "message": "Token vernieuwen mislukt — netwerkfout, er wordt opnieuw geprobeerd"
+    },
+    "token_refresh_failed_retry": {
+      "message": "Token vernieuwen mislukt — er wordt opnieuw geprobeerd"
+    },
+    "camera_list_http_error": {
+      "message": "Cameralijst gaf HTTP {status} terug"
+    },
+    "camera_list_authorization_failed": {
+      "message": "Bosch heeft de camera-API geweigerd met 'sh:authorization.failed' ({detail}) — dit is een account-/rechtenprobleem aan de kant van Bosch, geen inlogprobleem. Opnieuw verifiëren lost het niet op. Open de officiële Bosch Smart Camera-app en voltooi elk registratie- of gebruiksvoorwaardenscherm dat bij de volgende aanmelding verschijnt — deze integratie logt alleen in en voert die aparte cameraaccountregistratie niet uit. Verschijnt er geen scherm, neem dan contact op met Bosch-support."
     }
   },
   "issues": {

@@ -218,8 +218,12 @@ class TokenAuthCoordinatorMixin:
         if self.auth_outage_count > 0 and now_m < self._auth_outage_next_retry_ts:
             remaining = int(self._auth_outage_next_retry_ts - now_m)
             raise UpdateFailed(
-                f"Bosch auth server outage — next retry in {remaining}s "
-                f"(outage count: {self.auth_outage_count})"
+                translation_domain=DOMAIN,
+                translation_key="token_auth_server_outage_backoff",
+                translation_placeholders={
+                    "remaining": str(remaining),
+                    "count": str(self.auth_outage_count),
+                },
             )
         # Always prefer the freshest refresh_token from the config entry
         # (persisted by previous successful refresh) over our in-memory
@@ -295,7 +299,8 @@ class TokenAuthCoordinatorMixin:
                 self._token_timeout_fail_count,
             )
             raise UpdateFailed(
-                "Token refresh timed out after 15s — will retry"
+                translation_domain=DOMAIN,
+                translation_key="token_refresh_timeout",
             ) from None
         except RefreshTokenInvalidError:
             # Do not log the exception body — Keycloak error responses can echo
@@ -325,7 +330,9 @@ class TokenAuthCoordinatorMixin:
             # retries automatically). The WARNING log above plus the
             # entities-unavailable state already surface this correctly.
             raise UpdateFailed(
-                f"Bosch auth server outage — will retry in {backoff}s"
+                translation_domain=DOMAIN,
+                translation_key="token_auth_server_outage_retry",
+                translation_placeholders={"backoff": str(backoff)},
             ) from err
         # Require a real access_token, not just an HTTP 200 — Keycloak
         # returning 200 with a missing/empty access_token (malformed
@@ -347,7 +354,10 @@ class TokenAuthCoordinatorMixin:
             # All 3 attempts failed via a network-layer exception, not an
             # ambiguous-but-real Keycloak response — stay transient, never
             # touch the reauth-escalation counter.
-            raise UpdateFailed("Token refresh failed — network error, will retry")
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="token_refresh_network_error",
+            )
         self._token_fail_count += 1
         _LOGGER.warning(
             "Silent token renewal failed (attempt %d)", self._token_fail_count
@@ -362,7 +372,10 @@ class TokenAuthCoordinatorMixin:
                 translation_domain=DOMAIN,
                 translation_key="token_refresh_failed_repeatedly",
             )
-        raise UpdateFailed("Token refresh failed — will retry")
+        raise UpdateFailed(
+            translation_domain=DOMAIN,
+            translation_key="token_refresh_failed_retry",
+        )
 
     async def _async_token_failure_alert(self: Any, message: str) -> None:
         """Send a one-time alert when token refresh fails (repair issue + notify)."""

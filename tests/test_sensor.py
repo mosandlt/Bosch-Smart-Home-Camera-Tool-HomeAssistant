@@ -4483,8 +4483,11 @@ class TestMotionSensitivityNameAndUid:
         )
 
         s = BoschMotionSensitivitySensor(edge_cases_coord, CAM_ID, stub_entry)
-        assert "Terrasse" in s.name
-        assert "Motion Sensitivity" in s.name
+        # Name comes from translations (has_entity_name + translation_key),
+        # not a hardcoded English override.
+        assert s.has_entity_name is True
+        assert s.translation_key == "motion_sensitivity"
+        assert "name" not in type(s).__dict__
 
     def test_unique_id(
         self, edge_cases_coord: SimpleNamespace, stub_entry: SimpleNamespace
@@ -4524,7 +4527,11 @@ class TestLastEventTypeSensor:
         from custom_components.bosch_smart_camera.sensor import BoschLastEventTypeSensor
 
         s = BoschLastEventTypeSensor(edge_cases_coord, CAM_ID, stub_entry)
-        assert "Last Event Type" in s.name
+        # Name comes from translations (has_entity_name + translation_key),
+        # not a hardcoded English override.
+        assert s.has_entity_name is True
+        assert s.translation_key == "last_event_type"
+        assert "name" not in type(s).__dict__
 
     def test_unique_id(
         self, edge_cases_coord: SimpleNamespace, stub_entry: SimpleNamespace
@@ -4560,7 +4567,11 @@ class TestMovementEventsTodayNameAndUid:
         )
 
         s = BoschMovementEventsTodaySensor(edge_cases_coord, CAM_ID, stub_entry)
-        assert "Movement Events Today" in s.name
+        # Name comes from translations (has_entity_name + translation_key),
+        # not a hardcoded English override.
+        assert s.has_entity_name is True
+        assert s.translation_key == "movement_events_today"
+        assert "name" not in type(s).__dict__
 
     def test_unique_id(
         self, edge_cases_coord: SimpleNamespace, stub_entry: SimpleNamespace
@@ -4583,7 +4594,11 @@ class TestAudioEventsTodayNameAndUid:
         )
 
         s = BoschAudioEventsTodaySensor(edge_cases_coord, CAM_ID, stub_entry)
-        assert "Audio Events Today" in s.name
+        # Name comes from translations (has_entity_name + translation_key),
+        # not a hardcoded English override.
+        assert s.has_entity_name is True
+        assert s.translation_key == "audio_events_today"
+        assert "name" not in type(s).__dict__
 
     def test_unique_id(
         self, edge_cases_coord: SimpleNamespace, stub_entry: SimpleNamespace

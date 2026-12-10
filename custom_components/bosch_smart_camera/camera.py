@@ -28,10 +28,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 import aiohttp
-import urllib3
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
-
 from bosch_shc_camera_client.auth_utils import async_digest_request
 from homeassistant.components.camera import (
     Camera,

@@ -84,3 +84,58 @@ class TestRegisterDynamicCameraListener:
             coordinator, set(), MagicMock(), lambda cam_id: []
         )
         assert result == "unsub-token"
+
+
+def test_removed_camera_is_pruned_and_readded_when_it_returns():
+    """add -> remove -> return: a camera dropped by cleanup_stale_devices must
+    be forgotten so its entities are rebuilt when it comes back."""
+    data: dict[str, object] = {"cam1": {}, "cam2": {}}
+    known: set[str] = {"cam1", "cam2"}
+    coordinator = SimpleNamespace(
+        data=data, async_add_listener=MagicMock(return_value=lambda: None)
+    )
+    async_add_entities = MagicMock()
+    build_calls: list[str] = []
+
+    def build(cam_id: str) -> list[object]:
+        build_calls.append(cam_id)
+        return [object()]
+
+    register_dynamic_camera_listener(coordinator, known, async_add_entities, build)
+    listener = coordinator.async_add_listener.call_args[0][0]
+
+    del data["cam2"]
+    listener()
+    assert known == {"cam1"}
+    async_add_entities.assert_not_called()
+
+    data["cam2"] = {}
+    listener()
+    assert build_calls == ["cam2"]
+    assert known == {"cam1", "cam2"}
+    async_add_entities.assert_called_once()
+
+
+def test_last_camera_removed_then_returns_is_readded():
+    """data -> {} (last camera gone) must still prune known ids so the same
+    camera returning later gets its entities again."""
+    data: dict[str, object] = {"cam1": {}}
+    known: set[str] = {"cam1"}
+    coordinator = SimpleNamespace(
+        data=data, async_add_listener=MagicMock(return_value=lambda: None)
+    )
+    async_add_entities = MagicMock()
+    register_dynamic_camera_listener(
+        coordinator, known, async_add_entities, lambda cam_id: [object()]
+    )
+    listener = coordinator.async_add_listener.call_args[0][0]
+
+    coordinator.data = {}
+    listener()
+    assert known == set()
+    async_add_entities.assert_not_called()
+
+    coordinator.data = {"cam1": {}}
+    listener()
+    assert known == {"cam1"}
+    async_add_entities.assert_called_once()

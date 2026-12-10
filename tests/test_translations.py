@@ -249,7 +249,7 @@ def test_icon_translation_keys_present(icons: dict[str, Any]) -> None:
         "notification_type_camera_alarm",
         "notification_type_trouble_email",
     }
-    must_have_sensor = {"status", "fcm_push_status", "stream_status"}
+    must_have_sensor = {"status", "push_status", "stream_status"}
     missing_sw = must_have_switch - set(sw.keys())
     missing_se = must_have_sensor - set(se.keys())
     assert not missing_sw, f"icons.json switch missing: {missing_sw}"
@@ -667,3 +667,11 @@ class TestAlertSaveSnapshotsExposureWording:
             f"updated ~30s cleanup delay (item 7 bug fix), not the old "
             f"unqualified 'within seconds'"
         )
+
+
+def test_icons_sensor_keys_match_real_translation_keys(icons: dict[str, Any]) -> None:
+    """The FCM push-status sensor's translation_key is `push_status`; a stale
+    `fcm_push_status` icon entry would never apply (its state icons were dead)."""
+    se = icons["entity"]["sensor"]
+    assert "fcm_push_status" not in se
+    assert se["push_status"]["state"]["fcm_push"] == "mdi:bell-ring"

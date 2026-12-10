@@ -2433,15 +2433,6 @@ _NOTIF_TYPE_ICONS = {
     "troubleEmail": "mdi:email-alert",
 }
 
-_NOTIF_TYPE_LABELS = {
-    "movement": "Movement Notifications",
-    "person": "Person Notifications",
-    "audio": "Audio Notifications",
-    "trouble": "Trouble Notifications (Push)",
-    "cameraAlarm": "Camera Alarm Notifications",
-    "troubleEmail": "Trouble Notifications (Email)",
-}
-
 
 class BoschNotificationTypeSwitch(_BoschSwitchBase):
     """Per-type notification toggle (movement, person, audio, trouble, cameraAlarm).
@@ -2462,8 +2453,6 @@ class BoschNotificationTypeSwitch(_BoschSwitchBase):
     ) -> None:
         super().__init__(coordinator, cam_id, entry)
         self._ntype = ntype
-        label = _NOTIF_TYPE_LABELS.get(ntype, ntype)
-        self._attr_name = label
         self._attr_unique_id = f"bosch_shc_camera_{cam_id}_notif_{ntype}"
         # Translation keys must match [a-z0-9_-]+; convert API CamelCase → snake_case
         _tkey = ntype.replace("cameraAlarm", "camera_alarm").replace(

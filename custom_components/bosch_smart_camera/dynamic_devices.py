@@ -63,13 +63,18 @@ def register_dynamic_camera_listener(
 
     `known_cam_ids` MUST already contain every cam_id built during the
     initial `async_setup_entry` pass before this is called — it is mutated
-    in place (new cam_ids are added to it) so repeated ticks don't re-add
-    the same camera's entities.
+    in place (new cam_ids are added, cam_ids no longer in `coordinator.data`
+    are pruned) so repeated ticks don't re-add the same camera's entities
+    while a camera that was removed and later returns is re-added.
     """
 
     @callback  # type: ignore[untyped-decorator]  # HA @callback is untyped (no py.typed)
     def _check_for_new_cameras() -> None:
         data = coordinator.data
+        # Forget cameras that left the account (also when the LAST one left:
+        # `cleanup_stale_devices` runs on empty data too), so a camera that
+        # later returns is treated as new and gets entities again.
+        known_cam_ids.intersection_update(data or {})
         if not data:
             return
         new_cam_ids = set(data) - known_cam_ids

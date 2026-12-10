@@ -1631,6 +1631,7 @@ def _make_flow(source: str = "user"):
     flow._get_reconfigure_entry = MagicMock(return_value=MagicMock())
     flow.hass.config_entries.async_update_entry = MagicMock()
     flow.hass.config_entries.async_schedule_reload = MagicMock()
+    flow._async_verify_camera_access = AsyncMock(return_value=True)
     return flow
 
 
@@ -4336,3 +4337,139 @@ class TestAsyncStepImportMigratesLegacy:
         ):
             await flow.async_step_import({})
         flow.async_abort.assert_called_once_with(reason="no_legacy_entry")
+
+
+class TestManualPasteCameraAccessCheck:
+    """test-before-configure: manual_paste runs the same camera-access check
+    as the OAuth path and shows a form error instead of saving a dead token."""
+
+    async def _run(self, flow, user_input=None):
+        with (
+            patch(f"{MODULE}._extract_code", return_value="good_code"),
+            patch(
+                f"{MODULE}._exchange_code",
+                AsyncMock(return_value={"access_token": "at", "refresh_token": "rt"}),
+            ),
+            patch(
+                f"{MODULE}.async_get_bosch_cloud_session",
+                new=AsyncMock(return_value=MagicMock()),
+            ),
+        ):
+            return await flow.async_step_manual_paste(
+                user_input=user_input or {"redirect_url": "https://r.io?code=good_code"}
+            )
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("source", ["user", "reauth", "reconfigure"])
+    @pytest.mark.parametrize(
+        ("access", "error"),
+        [(False, "camera_access_denied"), (None, "cannot_connect")],
+    )
+    async def test_failed_check_shows_form_error_and_saves_nothing(
+        self, source: str, access: bool | None, error: str
+    ) -> None:
+        flow = _make_flow(source=source)
+        flow._async_verify_camera_access = AsyncMock(return_value=access)
+        await self._run(flow)
+        flow._async_verify_camera_access.assert_awaited_once_with("at")
+        flow.async_create_entry.assert_not_called()
+        flow.hass.config_entries.async_update_entry.assert_not_called()
+        flow.async_abort.assert_not_called()
+        _, kwargs = flow.async_show_form.call_args
+        assert kwargs["step_id"] == "manual_paste"
+        assert kwargs["errors"] == {"base": error}
+
+    @pytest.mark.asyncio
+    async def test_diagnostic_override_skips_production_check(self) -> None:
+        flow = _make_flow(source="user")
+        flow._async_verify_camera_access = AsyncMock(return_value=False)
+        await self._run(
+            flow,
+            {
+                "redirect_url": "https://r.io?code=good_code",
+                "diagnostic_cloud_api_override": "https://example.invalid/",
+            },
+        )
+        flow._async_verify_camera_access.assert_not_awaited()
+        flow.async_create_entry.assert_called_once()
+
+    def test_error_key_exists_in_strings(self) -> None:
+        import json
+        from pathlib import Path
+
+        strings = json.loads(
+            (
+                Path(__file__).parent.parent
+                / "custom_components/bosch_smart_camera/strings.json"
+            ).read_text(encoding="utf-8")
+        )
+        assert "camera_access_denied" in strings["config"]["error"]
+
+
+class TestManualPasteStoredOverrideSkipsCameraCheck:
+    """Reauth/reconfigure with a stored cloud_api_override must skip the
+    production camera-access check even when the form field is empty."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("source", "getter", "reason"),
+        [
+            (config_entries.SOURCE_REAUTH, "_get_reauth_entry", "reauth_successful"),
+            (
+                config_entries.SOURCE_RECONFIGURE,
+                "_get_reconfigure_entry",
+                "reconfigure_successful",
+            ),
+        ],
+    )
+    async def test_stored_override_skips_check(
+        self, source: str, getter: str, reason: str
+    ) -> None:
+        flow = _make_flow(source=source)
+        existing = MagicMock()
+        existing.entry_id = "entry-1"
+        existing.data = {
+            "bearer_token": "old",
+            "cloud_api_override": "https://override.example.invalid",
+        }
+        setattr(flow, getter, MagicMock(return_value=existing))
+        flow._async_verify_camera_access = AsyncMock(return_value=False)
+        with (
+            patch(f"{MODULE}._extract_code", return_value="good_code"),
+            patch(
+                f"{MODULE}._exchange_code",
+                AsyncMock(return_value={"access_token": "at", "refresh_token": "rt"}),
+            ),
+            patch(
+                f"{MODULE}.async_get_bosch_cloud_session",
+                new=AsyncMock(return_value=MagicMock()),
+            ),
+        ):
+            await flow.async_step_manual_paste(
+                user_input={"redirect_url": "https://r.io?code=good_code"}
+            )
+        flow._async_verify_camera_access.assert_not_called()
+        flow.async_abort.assert_called_once_with(reason=reason)
+
+    @pytest.mark.asyncio
+    async def test_no_stored_override_still_checks(self) -> None:
+        flow = _make_flow(source=config_entries.SOURCE_REAUTH)
+        existing = MagicMock()
+        existing.data = {"bearer_token": "old"}
+        flow._get_reauth_entry = MagicMock(return_value=existing)
+        flow._async_verify_camera_access = AsyncMock(return_value=False)
+        with (
+            patch(f"{MODULE}._extract_code", return_value="good_code"),
+            patch(
+                f"{MODULE}._exchange_code",
+                AsyncMock(return_value={"access_token": "at", "refresh_token": "rt"}),
+            ),
+            patch(
+                f"{MODULE}.async_get_bosch_cloud_session",
+                new=AsyncMock(return_value=MagicMock()),
+            ),
+        ):
+            await flow.async_step_manual_paste(
+                user_input={"redirect_url": "https://r.io?code=good_code"}
+            )
+        flow._async_verify_camera_access.assert_called_once_with("at")
