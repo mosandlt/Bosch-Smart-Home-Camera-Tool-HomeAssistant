@@ -7,6 +7,8 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+## [v18.4.0] - 2026-12-10
+
 ### Changed
 
 - **Network connections now go through Home Assistant's shared HTTP client.** Bosch cloud and Smart Home Controller requests no longer open their own private connection pools, and the SMB upload timeout no longer changes a process-wide socket setting that could affect other integrations. Certificate checks are unchanged.
