@@ -75,7 +75,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator, MutableMapping
 from dataclasses import dataclass, field
-from typing import Any, TypeVar, cast
+from typing import Any, TypeVar, cast, overload
 
 _T = TypeVar("_T")
 
@@ -258,6 +258,15 @@ class LiveOpenedAtView:
 
     def __init__(self, sessions: dict[str, CameraSessionState]) -> None:
         self._sessions = sessions
+
+    @overload
+    def get(self, cam_id: str) -> float | None: ...
+
+    @overload
+    def get(self, cam_id: str, default: float) -> float: ...
+
+    @overload
+    def get(self, cam_id: str, default: None) -> float | None: ...
 
     def get(self, cam_id: str, default: float | None = None) -> float | None:
         session = self._sessions.get(cam_id)

@@ -45,6 +45,7 @@ from bosch_shc_camera_client.cameras import BoschCameraError, fetch_json
 from bosch_shc_camera_client.settings import put_setting
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import (
     HomeAssistantError,
@@ -53,7 +54,6 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -115,7 +115,7 @@ def _redact_rtsp_creds(url: str) -> str:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class _BoschSwitchBase(CoordinatorEntity, SwitchEntity):  # type: ignore[misc]
+class _BoschSwitchBase(CoordinatorEntity["BoschCameraCoordinator"], SwitchEntity):
     """Shared base for Bosch camera switch entities."""
 
     _attr_has_entity_name = True
@@ -241,7 +241,7 @@ class _BoschSwitchBase(CoordinatorEntity, SwitchEntity):  # type: ignore[misc]
         those API calls go through the Bosch cloud and succeed even when
         the camera itself is unreachable.
         """
-        return (  # type: ignore[no-any-return]
+        return (
             self.coordinator.last_update_success
             and self.coordinator.is_camera_online(self._cam_id)
         )
@@ -871,7 +871,7 @@ class BoschLiveStreamSwitch(_BoschSwitchBase):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschAudioSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschAudioSwitch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON = live audio plays, OFF = muted. Synced across every session.
 
     The live stream ALWAYS carries the AAC track now (≈ negligible bandwidth), so
@@ -908,7 +908,7 @@ class BoschAudioSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
 
     @property
     def is_on(self) -> bool:
-        return self.coordinator.audio_enabled.get(self._cam_id, False)  # type: ignore[no-any-return]
+        return self.coordinator.audio_enabled.get(self._cam_id, False)
 
     async def async_added_to_hass(self) -> None:
         # Restore the user's last mute/unmute choice so the switch survives
@@ -940,7 +940,7 @@ class BoschAudioSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
 
 # ─────────────────────────────────────────────────────────────────────────────
 @dataclass(frozen=True, kw_only=True)
-class BoschDelegatedSwitchEntityDescription(SwitchEntityDescription):  # type: ignore[misc]
+class BoschDelegatedSwitchEntityDescription(SwitchEntityDescription):
     """Describes a Bosch camera switch whose entire write path is delegated to
     a `shc.py` cloud-setter coroutine (reached via `SHCCoordinatorMixin`) that
     already owns the full endpoint selection, Gen1-vs-Gen2 branching,
@@ -1190,7 +1190,9 @@ class BoschPrivacyModeSwitch(_BoschSwitchBase):
             local = ldi_privacy_on(self.coordinator, self._cam_id)
             if local is not None:
                 return local
-        return self.coordinator.shc_state_cache.get(self._cam_id, {}).get(  # type: ignore[no-any-return]  # value is correct at runtime; HA/external source is Any-typed
+        return self.coordinator.shc_state_cache.get(
+            self._cam_id, {}
+        ).get(  # value is correct at runtime; HA/external source is Any-typed
             "privacy_mode"
         )
 
@@ -1296,7 +1298,7 @@ class BoschPrivacyModeSwitch(_BoschSwitchBase):
         # the very first privacy change (the stream cooldown guards this with
         # `last_off > 0`; this path had no such guard).
         last = self.coordinator.privacy_set_at.get(self._cam_id, float("-inf"))
-        elapsed = time.monotonic() - last
+        elapsed = time.monotonic() - (last if last is not None else float("-inf"))
         if elapsed < self._PRIVACY_COOLDOWN:
             remaining = self._PRIVACY_COOLDOWN - elapsed
             _LOGGER.warning(
@@ -1326,7 +1328,13 @@ class BoschPrivacyModeSwitch(_BoschSwitchBase):
         # the very first privacy change (the stream cooldown guards this with
         # `last_off > 0`; this path had no such guard).
         last = self.coordinator.privacy_set_at.get(self._cam_id, float("-inf"))
-        remaining = max(1, round(self._PRIVACY_COOLDOWN - (time.monotonic() - last)))
+        remaining = max(
+            1,
+            round(
+                self._PRIVACY_COOLDOWN
+                - (time.monotonic() - (last if last is not None else float("-inf")))
+            ),
+        )
         return (
             f"Privacy for {self._cam_title} was just changed — please wait "
             f"{remaining}s before toggling again (protects the camera from "
@@ -1344,7 +1352,9 @@ class BoschPrivacyModeSwitch(_BoschSwitchBase):
             return self._PRIVACY_PENDING_POLL
         # SENTINEL_RULE: "never set" is float("-inf"), never 0.
         last = self.coordinator.privacy_set_at.get(self._cam_id, float("-inf"))
-        remaining = self._PRIVACY_COOLDOWN - (time.monotonic() - last)
+        remaining = self._PRIVACY_COOLDOWN - (
+            time.monotonic() - (last if last is not None else float("-inf"))
+        )
         return remaining if remaining > 0 else 0.0
 
     async def _apply_privacy(self, desired: bool) -> None:
@@ -1626,7 +1636,7 @@ class BoschAutoFollowSwitch(_BoschSwitchBase):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschIntercomSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschIntercomSwitch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON = intercom (two-way audio) active, OFF = intercom off.
 
     When turned ON: enables speaker via PUT /v11/video_inputs/{id}/audio
@@ -1711,7 +1721,7 @@ class BoschIntercomSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc
 
 # ─────────────────────────────────────────────────────────────────────────────
 @dataclass(frozen=True, kw_only=True)
-class BoschSwitchEntityDescription(SwitchEntityDescription):  # type: ignore[misc]
+class BoschSwitchEntityDescription(SwitchEntityDescription):
     """Describes a Bosch camera switch driven by `_async_apply_toggle`.
 
     Mirrors the `EntityDescription`-driven pattern from the `binary_sensor.py`
@@ -1983,7 +1993,7 @@ class BoschMotionLightSwitch(_BoschSwitchBase):
     def available(self) -> bool:
         if self._local_available(ldi_rest.SETTING_MOTION_LIGHT_ENABLED):
             return True
-        return (  # type: ignore[no-any-return]
+        return (
             self.coordinator.last_update_success
             and self.coordinator.is_camera_online(self._cam_id)
         )
@@ -2088,7 +2098,7 @@ class BoschAmbientLightSwitch(_BoschSwitchBase):
     def available(self) -> bool:
         if self._local_available(ldi_rest.SETTING_AMBIENT_LIGHT_ENABLED):
             return True
-        return (  # type: ignore[no-any-return]
+        return (
             self.coordinator.last_update_success
             and self.coordinator.is_camera_online(self._cam_id)
         )
@@ -2275,7 +2285,7 @@ class BoschIntrusionDetectionSwitch(_BoschSwitchBase):
 
     @property
     def _config(self) -> dict[str, Any]:
-        return self.coordinator.intrusion_config_cache.get(self._cam_id, {})  # type: ignore[no-any-return]
+        return self.coordinator.intrusion_config_cache.get(self._cam_id, {})
 
     @property
     def is_on(self) -> bool | None:
@@ -2352,7 +2362,7 @@ class _BoschAudioDetectionSwitchBase(_BoschSwitchBase):
 
     @property
     def _config(self) -> dict[str, Any]:
-        return self.coordinator.audio_detection_cache.get(self._cam_id, {})  # type: ignore[no-any-return]
+        return self.coordinator.audio_detection_cache.get(self._cam_id, {})
 
     @property
     def is_on(self) -> bool | None:
@@ -2384,7 +2394,9 @@ class _BoschAudioDetectionSwitchBase(_BoschSwitchBase):
         # field's stale value — reverting it in cache AND on the camera. The lock
         # makes each write read a cache that already holds the sibling's result,
         # and we merge only our own field back (never the whole entry).
-        locks = getattr(self.coordinator, "audio_detection_locks", None)
+        locks: dict[str, asyncio.Lock] | None = getattr(
+            self.coordinator, "audio_detection_locks", None
+        )
         if locks is None:
             locks = {}
             self.coordinator.audio_detection_locks = locks
@@ -2557,7 +2569,7 @@ class _BoschAlarmSettingsSwitchBase(_BoschSwitchBase):
 
     @property
     def _settings(self) -> dict[str, Any]:
-        return self.coordinator.alarm_settings_cache.get(self._cam_id, {})  # type: ignore[no-any-return]
+        return self.coordinator.alarm_settings_cache.get(self._cam_id, {})
 
     @property
     def is_on(self) -> bool | None:
@@ -2638,7 +2650,7 @@ class BoschPreAlarmSwitch(_BoschAlarmSettingsSwitchBase):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschImageRotation180Switch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschImageRotation180Switch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON = display the camera image rotated 180° (ceiling mount).
 
     Indoor-only — outdoor cameras have a fixed mounting orientation. Bosch's
@@ -2675,7 +2687,7 @@ class BoschImageRotation180Switch(_BoschSwitchBase, RestoreEntity):  # type: ign
     @property
     def available(self) -> bool:
         # Always available — pure client-side flag, no API dependency
-        return self.coordinator.last_update_success  # type: ignore[no-any-return]
+        return self.coordinator.last_update_success
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -2730,12 +2742,12 @@ class BoschPanicAlarmSwitch(_BoschSwitchBase):
 
     @property
     def is_on(self) -> bool:
-        cache = getattr(self.coordinator, "panic_alarm_cache", {})
+        cache: dict[str, bool] = getattr(self.coordinator, "panic_alarm_cache", {})
         return bool(cache.get(self._cam_id, False))
 
     @property
     def available(self) -> bool:
-        return (  # type: ignore[no-any-return]  # value is correct at runtime; HA/external source is Any-typed
+        return (  # value is correct at runtime; HA/external source is Any-typed
             self.coordinator.last_update_success
             and self.coordinator.is_camera_online(self._cam_id)
         )
@@ -2776,7 +2788,7 @@ class BoschPanicAlarmSwitch(_BoschSwitchBase):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschNvrRecordingSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschNvrRecordingSwitch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON = continuously record this camera's LOCAL stream to disk.
 
     Phase 1 MVP of the Mini-NVR feature (see `docs/mini-nvr-concept.md`).
@@ -2828,7 +2840,7 @@ class BoschNvrRecordingSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[
         ):
             return False
         live = self.coordinator.live_connections.get(self._cam_id, {})
-        return live.get("_connection_type") == "LOCAL"  # type: ignore[no-any-return]
+        return live.get("_connection_type") == "LOCAL"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -2914,7 +2926,7 @@ class BoschNvrRecordingSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschNvrEventClipSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschNvrEventClipSwitch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON (default) = assemble+ship a native clip on FCM motion/person
     events while this camera is in ``event_buffered`` Mini-NVR mode.
 
@@ -2976,7 +2988,7 @@ class BoschNvrEventClipSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschExternalStreamSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschExternalStreamSwitch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON = publish stream_url + stream_url_sub sensors for this camera.
 
     Per-camera opt-in for users who want to paste the LOCAL TLS-proxy RTSP URL
@@ -3040,7 +3052,7 @@ class BoschExternalStreamSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignor
         self.coordinator.async_update_listeners()
 
 
-class _BoschFrigateEndpointSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class _BoschFrigateEndpointSwitch(_BoschSwitchBase, RestoreEntity):
     """Base for the per-camera Frigate persistent-endpoint High/Low switches.
 
     ON = publish the credential-free always-on RTSP URL sensor for this quality
@@ -3129,7 +3141,7 @@ class BoschFrigateLowSwitch(_BoschFrigateEndpointSwitch):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschAiAnalysisSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc]
+class BoschAiAnalysisSwitch(_BoschSwitchBase, RestoreEntity):
     """Switch: ON (default) = this camera participates in AI Camera Analysis
     (motion-triggered structured suspicion scoring, `ai_analysis.py`) while
     the global master toggle (options-flow `ai_analysis_enabled`) is on.

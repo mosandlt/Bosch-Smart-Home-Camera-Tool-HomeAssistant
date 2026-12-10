@@ -15,9 +15,11 @@ When whiteBalance is set, color becomes null (temperature mode).
 Gen1 cameras use a different API (lighting_override) and are handled by switch.py instead.
 """
 
+from __future__ import annotations
+
 import logging
 import time
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from bosch_shc_camera_client.cameras import BoschCameraError
 from bosch_shc_camera_client.settings import put_setting
@@ -25,11 +27,12 @@ from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
     ATTR_COLOR_TEMP_KELVIN,
     ATTR_RGB_COLOR,
-    ColorMode,
     LightEntity,
 )
+from homeassistant.components.light.const import ColorMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -128,7 +131,13 @@ async def async_setup_entry(
     )
 
 
-class _BoschLightBase(CoordinatorEntity, LightEntity, RestoreEntity):  # type: ignore[misc]
+if TYPE_CHECKING:  # pragma: no cover — only for type hints
+    from .coordinator import BoschCameraCoordinator
+
+
+class _BoschLightBase(
+    CoordinatorEntity["BoschCameraCoordinator"], LightEntity, RestoreEntity
+):
     """Base class for Gen2 light entities.
 
     Inherits from RestoreEntity so `_last_color_hex`, `_last_brightness`,
@@ -143,7 +152,9 @@ class _BoschLightBase(CoordinatorEntity, LightEntity, RestoreEntity):  # type: i
     )
     _attr_has_entity_name = True
 
-    def __init__(self, coordinator: Any, cam_id: str, entry: ConfigEntry) -> None:
+    def __init__(
+        self, coordinator: BoschCameraCoordinator, cam_id: str, entry: ConfigEntry
+    ) -> None:
         super().__init__(coordinator)
         self._cam_id = cam_id
         self._entry = entry
@@ -222,7 +233,7 @@ class _BoschLightBase(CoordinatorEntity, LightEntity, RestoreEntity):  # type: i
         return attrs
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         return {
             "identifiers": {(DOMAIN, self._cam_id)},
             "name": f"Bosch {self._cam_title}",
@@ -467,7 +478,7 @@ class _BoschRgbLedLight(_BoschLightBase):
     """
 
     _led_key = ""
-    _attr_supported_color_modes: ClassVar[set[ColorMode]] = {
+    _attr_supported_color_modes: set[ColorMode] | None = {  # noqa: RUF012
         ColorMode.RGB,
         ColorMode.COLOR_TEMP,
     }
@@ -850,7 +861,7 @@ class BoschFrontLight(_BoschLightBase):
 
     _led_key = "frontLightSettings"
     _attr_color_mode = ColorMode.COLOR_TEMP
-    _attr_supported_color_modes: ClassVar[set[ColorMode]] = {ColorMode.COLOR_TEMP}
+    _attr_supported_color_modes: set[ColorMode] | None = {ColorMode.COLOR_TEMP}  # noqa: RUF012
     _attr_min_color_temp_kelvin = MIN_COLOR_TEMP_KELVIN
     _attr_max_color_temp_kelvin = MAX_COLOR_TEMP_KELVIN
 

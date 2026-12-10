@@ -1167,11 +1167,13 @@ async def _set_light_component_locked(
                 "frontLightSettings",
                 {"brightness": 0, "color": None, "whiteBalance": -1.0},
             )
+            # Lazily-created attribute (annotation-only on the coordinator).
             if not hasattr(coordinator, "last_topdown_brightness"):
                 coordinator.last_topdown_brightness = {}
+            topdown_store = coordinator.last_topdown_brightness
             if value:
                 # Turn ON: restore last brightness, then enable topdown
-                saved = coordinator.last_topdown_brightness.get(cam_id, {})
+                saved = topdown_store.get(cam_id, {})
                 top_bri = saved.get("top", 100)
                 bot_bri = saved.get("bottom", 100)
                 top_settings = {
@@ -1192,7 +1194,7 @@ async def _set_light_component_locked(
                 cur_top = lsc.get("topLedLightSettings", {}).get("brightness", 0)
                 cur_bot = lsc.get("bottomLedLightSettings", {}).get("brightness", 0)
                 if cur_top > 0 or cur_bot > 0:
-                    coordinator.last_topdown_brightness[cam_id] = {
+                    topdown_store[cam_id] = {
                         "top": cur_top or 100,
                         "bottom": cur_bot or 100,
                     }

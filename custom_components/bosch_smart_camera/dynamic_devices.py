@@ -68,7 +68,7 @@ def register_dynamic_camera_listener(
     while a camera that was removed and later returns is re-added.
     """
 
-    @callback  # type: ignore[untyped-decorator]  # HA @callback is untyped (no py.typed)
+    @callback
     def _check_for_new_cameras() -> None:
         data = coordinator.data
         # Forget cameras that left the account (also when the LAST one left:

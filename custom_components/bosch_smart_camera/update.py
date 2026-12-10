@@ -22,8 +22,8 @@ from homeassistant.components.update import (
     UpdateEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .base import _BoschEntityBase
@@ -58,7 +58,7 @@ async def async_setup_entry(
     )
 
 
-class BoschFirmwareUpdate(_BoschEntityBase, UpdateEntity):  # type: ignore[misc]
+class BoschFirmwareUpdate(_BoschEntityBase, UpdateEntity):
     """Update entity showing camera firmware status."""
 
     _attr_device_class = UpdateDeviceClass.FIRMWARE

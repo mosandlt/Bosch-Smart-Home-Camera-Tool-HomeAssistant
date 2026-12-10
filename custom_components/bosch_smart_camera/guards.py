@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Iterator
+from collections.abc import Awaitable, Callable, Coroutine, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -57,7 +57,7 @@ async def async_require_admin(
 def admin_only_service(
     hass: HomeAssistant,
     handler: Callable[[ServiceCall], Awaitable[Any]],
-) -> Callable[[ServiceCall], Awaitable[Any]]:
+) -> Callable[[ServiceCall], Coroutine[Any, Any, Any]]:
     """Wrap a service handler so it rejects any non-admin caller.
 
     Applied to every service this integration registers directly via

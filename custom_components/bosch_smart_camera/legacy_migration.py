@@ -117,15 +117,19 @@ def _move_registry_entries(
             (DOMAIN, ident) if domain == LEGACY_DOMAIN else (domain, ident)
             for domain, ident in device.identifiers
         }
-        entry_change = (
-            {"new_config_entry_id": entry.entry_id}
-            if detach
-            else {"add_config_entry_id": entry.entry_id}
-        )
         try:
-            dev_reg.async_update_device(
-                device.id, new_identifiers=identifiers, **entry_change
-            )
+            if detach:
+                dev_reg.async_update_device(
+                    device.id,
+                    new_identifiers=identifiers,
+                    new_config_entry_id=entry.entry_id,
+                )
+            else:
+                dev_reg.async_update_device(
+                    device.id,
+                    new_identifiers=identifiers,
+                    add_config_entry_id=entry.entry_id,
+                )
         except (ValueError, dr.DeviceIdentifierCollisionError):
             failed.append(device.id)
 
@@ -146,12 +150,15 @@ def _move_registry_entries(
 async def _async_stash_stores(hass: HomeAssistant) -> None:
     """Persist the stores the legacy remove hook deletes, to survive a crash."""
     stash: dict[str, Any] = {}
+    stash_store = Store[dict[str, Any]](hass, version=1, key=_STASH_KEY, private=True)
     for key, private in _STASHED_STORES:
-        data = await Store(hass, version=1, key=key, private=private).async_load()
+        data = await Store[dict[str, Any]](
+            hass, version=1, key=key, private=private
+        ).async_load()
         if data is not None:
             stash[key] = data
     if stash:
-        await Store(hass, version=1, key=_STASH_KEY, private=True).async_save(stash)
+        await stash_store.async_save(stash)
 
 
 async def _async_restore_stash(hass: HomeAssistant) -> None:

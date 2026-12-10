@@ -85,7 +85,7 @@ async def async_setup_entry(
     )
 
 
-class BoschCameraLastSnapshotImage(ImageEntity):  # type: ignore[misc]  # HA base class is untyped (no py.typed) → Any
+class BoschCameraLastSnapshotImage(ImageEntity):
     """Image entity exposing the last persisted snapshot for a Bosch camera.
 
     On each successful background refresh the camera entity calls
@@ -202,7 +202,7 @@ class BoschCameraLastSnapshotImage(ImageEntity):  # type: ignore[misc]  # HA bas
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschAiLatestAlertImage(ImageEntity):  # type: ignore[misc]  # HA base class is untyped (no py.typed) → Any
+class BoschAiLatestAlertImage(ImageEntity):
     """Image entity exposing the most recent AI Camera Analysis alert
     snapshot for a Bosch camera (`ai_analysis.py`/`ai_alert_store.py`).
 
@@ -257,7 +257,7 @@ class BoschAiLatestAlertImage(ImageEntity):  # type: ignore[misc]  # HA base cla
             )
         )
 
-    @callback  # type: ignore[untyped-decorator]  # HA @callback is untyped (no py.typed)
+    @callback
     def _handle_alert_event(self, event: Event) -> None:
         """Bump the image token on a new alert for THIS camera only."""
         if event.data.get("camera_id") != self._cam_id:

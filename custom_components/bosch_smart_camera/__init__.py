@@ -411,7 +411,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     # cache_headers=False → no-store so browsers always revalidate.
     from pathlib import Path as _Path
 
-    from homeassistant.components.http import StaticPathConfig as _StaticPathConfig
+    from homeassistant.components.http.server import (
+        StaticPathConfig as _StaticPathConfig,
+    )
     from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 
     from .const import CARD_VERSION
@@ -513,7 +515,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         from homeassistant.core import Event as _Event
         from homeassistant.core import callback as _callback
 
-        @_callback  # type: ignore[untyped-decorator]
+        @_callback
         def _on_ha_started(_event: _Event) -> None:
             hass.async_create_task(_register_lovelace_resources())
 
@@ -709,7 +711,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Same problem for cloud-state-alert: `cloud_outage_notified` lived only
     # in memory, so a restart during an outage could re-fire "Cloud nicht
     # erreichbar". Persist a tiny boolean so restarts honour the dedup.
-    cloud_alert_store: Store = Store(
+    cloud_alert_store: Store[dict[str, Any]] = Store(
         hass, version=1, key=f"{STORAGE_PREFIX}_cloud_alert_state"
     )
     coordinator.cloud_alert_store = cloud_alert_store
@@ -724,7 +726,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Load the persistent LAN-IP map (cam_id → IP) so the LAN-ping helpers
     # have something to work with on a cloud-degraded startup. Written below
     # on every successful coordinator refresh.
-    lan_ips_store: Store = Store(hass, version=1, key=f"{STORAGE_PREFIX}_lan_ips")
+    lan_ips_store: Store[dict[str, Any]] = Store(
+        hass, version=1, key=f"{STORAGE_PREFIX}_lan_ips"
+    )
     coordinator.lan_ips_store = lan_ips_store
     _persisted_ips = await lan_ips_store.async_load() or {}
     if isinstance(_persisted_ips, dict):
@@ -739,7 +743,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Lights that were on before the lighting mode went to always_off; without
     # persistence a restart during "off" would lose what to switch back on.
-    light_snapshot_store: Store = Store(
+    light_snapshot_store: Store[dict[str, Any]] = Store(
         hass, version=1, key=f"{STORAGE_PREFIX}_lighting_mode_snapshot"
     )
     coordinator.lighting_snapshot_store = light_snapshot_store
@@ -756,7 +760,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # and `_is_gen2()` returns False for every camera — which in turn makes
     # the privacy / front-light switches unavailable even though the LAN
     # RCP path would work.
-    hw_version_store: Store = Store(
+    hw_version_store: Store[dict[str, Any]] = Store(
         hass, version=1, key=f"{STORAGE_PREFIX}_hw_versions"
     )
     coordinator.hw_version_store = hw_version_store
@@ -775,7 +779,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # the cloud is down cannot ask the cloud, and without this the cameras read
     # locally would drop to the cloud path and turn unavailable. The first
     # successful poll replaces these entries with the real status.
-    ldi_state_store: Store = Store(hass, version=1, key=f"{STORAGE_PREFIX}_ldi_state")
+    ldi_state_store: Store[dict[str, Any]] = Store(
+        hass, version=1, key=f"{STORAGE_PREFIX}_ldi_state"
+    )
     coordinator.ldi_state_store = ldi_state_store
     _persisted_ldi = await ldi_state_store.async_load() or {}
     if isinstance(_persisted_ldi, dict):
@@ -793,7 +799,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # concurrent save mid-await could catch that transient state) is
     # treated the same as a missing key, matching the CacheFieldView
     # default elsewhere.
-    nvr_intent_store: Store = Store(
+    nvr_intent_store: Store[dict[str, Any]] = Store(
         hass, version=1, key=f"{STORAGE_PREFIX}_nvr_user_intent"
     )
     coordinator.nvr_user_intent_store = nvr_intent_store
@@ -820,7 +826,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # cloud bearer token). LAN-only effective scope (camera not internet-exposed).
     # private=True: Store defaults to mode 0644 (world-readable) — this file
     # holds each camera's plaintext Digest username/password.
-    _creds_store: Store = Store(
+    _creds_store: Store[dict[str, Any]] = Store(
         hass, version=1, key=f"{STORAGE_PREFIX}_local_creds", private=True
     )
     coordinator.local_creds_store = _creds_store

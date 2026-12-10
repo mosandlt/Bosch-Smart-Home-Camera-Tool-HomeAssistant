@@ -335,7 +335,7 @@ _LAN_RETRY_SEC = 30.0
 
 
 class BoschCameraCoordinator(
-    DataUpdateCoordinator,  # type: ignore[misc]
+    DataUpdateCoordinator[dict[str, Any]],
     FCMCoordinatorMixin,
     FrigateCoordinatorMixin,
     SHCCoordinatorMixin,
@@ -358,6 +358,30 @@ class BoschCameraCoordinator(
     # `coordinator.SHC_MAX_FAILS` without per-instance assignment.
     SHC_MAX_FAILS: int = SHC_MAX_FAILS
     SHC_RETRY_INTERVAL: int = SHC_RETRY_INTERVAL
+
+    # Attributes attached by `async_setup_entry` / the tick modules after
+    # construction. Annotation-only (no value) so `getattr(..., None)` probes
+    # keep working when they are not set.
+    maint_notified_store: Store[dict[str, str]]
+    cloud_alert_store: Store[dict[str, Any]]
+    lan_ips_store: Store[dict[str, Any]]
+    hw_version_store: Store[dict[str, Any]]
+    ldi_state_store: Store[dict[str, Any]]
+    nvr_user_intent_store: Store[dict[str, Any]]
+    local_creds_store: Store[dict[str, Any]]
+    lan_ips_snapshot: dict[str, Any]
+    hw_version_snapshot: dict[str, Any]
+    ldi_state_snapshot: dict[str, Any]
+    local_creds_snapshot: dict[str, Any]
+    # Lazily created by switch.py / shc.py (annotation-only: may be unset).
+    audio_detection_locks: dict[str, asyncio.Lock]
+    panic_alarm_cache: dict[str, bool]
+    shc_connector: aiohttp.TCPConnector | None
+    shc_connector_key: tuple[Any, ...]
+    shc_session: aiohttp.ClientSession | None
+    last_topdown_brightness: dict[str, dict[str, Any]]
+    stream_worker_dispatch_pending: set[str]
+    stream_log_listener: logging.Handler | None
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.entry = entry
@@ -1597,7 +1621,7 @@ class BoschCameraCoordinator(
         self.renewal_tasks[cam_id] = task
         self.bg_tasks.add(task)
         task.add_done_callback(self.bg_tasks.discard)
-        return task  # type: ignore[no-any-return]
+        return task
 
     def replace_reaper_task(
         self, cam_id: str, coro: Coroutine[Any, Any, None]
@@ -1617,7 +1641,7 @@ class BoschCameraCoordinator(
         self.reaper_tasks[cam_id] = task
         self.bg_tasks.add(task)
         task.add_done_callback(self.bg_tasks.discard)
-        return task  # type: ignore[no-any-return]
+        return task
 
     def spawn_tracked(
         self, coro: Coroutine[Any, Any, Any], *, name: str
@@ -1643,7 +1667,7 @@ class BoschCameraCoordinator(
         task = self.hass.async_create_task(coro, name=name)
         self.bg_tasks.add(task)
         task.add_done_callback(self.bg_tasks.discard)
-        return task  # type: ignore[no-any-return]
+        return task
 
     async def go2rtc_consumer_count(self, cam_id: str) -> int | None:
         """Best-effort count of active go2rtc consumers for this camera's stream.
@@ -3699,7 +3723,8 @@ class BoschCameraCoordinator(
         cam_entity = self.camera_entities.get(cam_id)
         if cam_entity is None:
             return
-        from homeassistant.components.camera import CameraEntityFeature, StreamType
+        from homeassistant.components.camera import CameraEntityFeature
+        from homeassistant.components.camera.const import StreamType
 
         if CameraEntityFeature.STREAM not in cam_entity.supported_features:
             return  # stream_source not yet ready, nothing to check

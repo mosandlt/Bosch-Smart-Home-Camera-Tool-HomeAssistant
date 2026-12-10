@@ -17,8 +17,9 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -140,7 +141,9 @@ async def async_setup_entry(
     )
 
 
-class BoschVideoQualitySelect(CoordinatorEntity, SelectEntity, RestoreEntity):  # type: ignore[misc]
+class BoschVideoQualitySelect(
+    CoordinatorEntity["BoschCameraCoordinator"], SelectEntity, RestoreEntity
+):
     """Select entity to choose the RTSPS stream quality (inst + highQualityVideo)."""
 
     _attr_has_entity_name = True
@@ -190,7 +193,7 @@ class BoschVideoQualitySelect(CoordinatorEntity, SelectEntity, RestoreEntity):  
         )
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {
@@ -264,7 +267,9 @@ class BoschVideoQualitySelect(CoordinatorEntity, SelectEntity, RestoreEntity):  
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschNvrModeSelect(CoordinatorEntity, SelectEntity, RestoreEntity):  # type: ignore[misc]
+class BoschNvrModeSelect(
+    CoordinatorEntity["BoschCameraCoordinator"], SelectEntity, RestoreEntity
+):
     """Select entity to override the Mini-NVR recording mode for one camera.
 
     Lets a mixed fleet run different NVR strategies per camera instead of
@@ -385,7 +390,7 @@ class BoschNvrModeSelect(CoordinatorEntity, SelectEntity, RestoreEntity):  # typ
         )
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {
@@ -430,7 +435,9 @@ class BoschNvrModeSelect(CoordinatorEntity, SelectEntity, RestoreEntity):  # typ
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschMotionSensitivitySelect(CoordinatorEntity, SelectEntity):  # type: ignore[misc]
+class BoschMotionSensitivitySelect(
+    CoordinatorEntity["BoschCameraCoordinator"], SelectEntity
+):
     """Select entity to set motion detection sensitivity for a camera.
 
     Options: SUPER_HIGH / HIGH / MEDIUM / MEDIUM_LOW / LOW
@@ -462,7 +469,7 @@ class BoschMotionSensitivitySelect(CoordinatorEntity, SelectEntity):  # type: ig
         self._attr_entity_category = EntityCategory.CONFIG
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {
@@ -533,7 +540,9 @@ class BoschMotionSensitivitySelect(CoordinatorEntity, SelectEntity):  # type: ig
         self.async_write_ha_state()
 
 
-class BoschLightingModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[misc]
+class BoschLightingModeSelect(
+    CoordinatorEntity["BoschCameraCoordinator"], SelectEntity
+):
     """Ambient/mood light mode of a Gen1 Eyes Outdoor (``scheduleStatus``).
 
     Options: follow_schedule / ambient_light / ambient_light_and_schedule /
@@ -561,7 +570,7 @@ class BoschLightingModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[
         self._attr_translation_key = "lighting_mode"
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_info = self.coordinator.data.get(self._cam_id, {}).get("info", {})
         return {
             "identifiers": {(DOMAIN, self._cam_id)},
@@ -592,7 +601,7 @@ class BoschLightingModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschFcmPushModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[misc]
+class BoschFcmPushModeSelect(CoordinatorEntity["BoschCameraCoordinator"], SelectEntity):
     """Select entity to choose the FCM push notification mode.
 
     Options: Auto (FCM push, auto-fallback to polling on registration failure),
@@ -618,7 +627,7 @@ class BoschFcmPushModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[m
         self._attr_translation_key = "fcm_push_mode"
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         cam_title = cam_info.get("title", self._cam_id)
@@ -669,7 +678,7 @@ class BoschFcmPushModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[m
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschStreamModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[misc]
+class BoschStreamModeSelect(CoordinatorEntity["BoschCameraCoordinator"], SelectEntity):
     """Select entity to choose the live stream connection mode.
 
     Options:
@@ -709,7 +718,7 @@ class BoschStreamModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[mi
         )
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {
@@ -740,7 +749,9 @@ class BoschStreamModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[mi
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschDetectionModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore[misc]
+class BoschDetectionModeSelect(
+    CoordinatorEntity["BoschCameraCoordinator"], SelectEntity
+):
     """Select entity: intrusion detection mode (Gen2 only).
 
     API values: ALL_MOTIONS / ONLY_HUMANS / ZONES — confirmed via mitm
@@ -769,7 +780,7 @@ class BoschDetectionModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore
         self._attr_entity_category = EntityCategory.CONFIG
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {
@@ -838,7 +849,7 @@ class BoschDetectionModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschPanPresetSelect(CoordinatorEntity, SelectEntity):  # type: ignore[misc]
+class BoschPanPresetSelect(CoordinatorEntity["BoschCameraCoordinator"], SelectEntity):
     """Select entity with named PTZ presets for the Gen1 360° indoor camera.
 
     Options: home (0°), left (-60°), right (+60°), back_left (-120°), back_right (+120°).
@@ -874,7 +885,7 @@ class BoschPanPresetSelect(CoordinatorEntity, SelectEntity):  # type: ignore[mis
         self._attr_translation_key = "pan_preset"
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {

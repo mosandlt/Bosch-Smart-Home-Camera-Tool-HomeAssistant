@@ -50,7 +50,7 @@ if TYPE_CHECKING:  # pragma: no cover — only for type hints
 _LOGGER = logging.getLogger(__name__)
 
 
-class FirmwareUpdateRepairFlow(RepairsFlow):  # type: ignore[misc]
+class FirmwareUpdateRepairFlow(RepairsFlow):
     """Confirm, then install the pending firmware update for one camera."""
 
     def __init__(self, coordinator: Any, cam_id: str) -> None:

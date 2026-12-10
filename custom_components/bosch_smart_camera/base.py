@@ -6,16 +6,20 @@ is repeated across number.py (Gen1 + Gen2), button.py, and update.py.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .models import get_display_name
 
+if TYPE_CHECKING:  # pragma: no cover — only for type hints
+    from .coordinator import BoschCameraCoordinator
 
-class _BoschEntityBase(CoordinatorEntity):  # type: ignore[misc]
+
+class _BoschEntityBase(CoordinatorEntity["BoschCameraCoordinator"]):
     """Common init + device_info for all Bosch camera entities.
 
     Subclass alongside the appropriate HA entity mixin
@@ -23,7 +27,9 @@ class _BoschEntityBase(CoordinatorEntity):  # type: ignore[misc]
     super().__init__(coordinator, cam_id, entry) from the subclass __init__.
     """
 
-    def __init__(self, coordinator: Any, cam_id: str, entry: ConfigEntry) -> None:
+    def __init__(
+        self, coordinator: BoschCameraCoordinator, cam_id: str, entry: ConfigEntry
+    ) -> None:
         super().__init__(coordinator)
         self._cam_id = cam_id
         self._entry = entry
@@ -35,7 +41,7 @@ class _BoschEntityBase(CoordinatorEntity):  # type: ignore[misc]
         self._mac: str = info.get("macAddress", "")
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         return {
             "identifiers": {(DOMAIN, self._cam_id)},
             "name": f"Bosch {self._cam_title}",

@@ -152,7 +152,7 @@ async def _emit_segment_chunked(
     chunked framing automatically.
     """
     body = response.body
-    if not body:
+    if not body or not isinstance(body, bytes | bytearray):
         return response
 
     new_resp = web.StreamResponse(
@@ -191,7 +191,7 @@ def _make_playlist_wrapper(orig_handle: Any) -> Any:
     async def _wrapped(self: Any, *args: Any, **kwargs: Any) -> web.Response | None:
         if args:
             _note_hls_access(args[0])  # args[0] is the aiohttp request
-        response = await orig_handle(self, *args, **kwargs)
+        response: web.Response | None = await orig_handle(self, *args, **kwargs)
         if not _UNBUFFER_ENABLED:
             return response
         return _wrap_playlist_response(response)

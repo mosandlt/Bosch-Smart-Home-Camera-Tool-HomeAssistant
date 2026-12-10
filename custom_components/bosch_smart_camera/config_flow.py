@@ -382,7 +382,7 @@ def _pkce_pair() -> tuple[str, str]:
 # ── OAuth2 Implementation (automatic flow via my.home-assistant.io) ──────────
 
 
-class BoschOAuth2Implementation(AbstractOAuth2Implementation):  # type: ignore[misc]
+class BoschOAuth2Implementation(AbstractOAuth2Implementation):
     """Bosch Keycloak OAuth2 implementation with PKCE.
 
     `client_id`/`client_secret` default to the module-level constants (the
@@ -671,7 +671,7 @@ async def _do_refresh(session: Any, refresh_token: str) -> dict[str, Any] | None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: ignore[misc, call-arg]
+class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
     """Handle the initial setup flow — automatic OAuth2 PKCE browser login."""
 
     DOMAIN = DOMAIN
@@ -1060,14 +1060,14 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
         )
 
     @staticmethod
-    @callback  # type: ignore[untyped-decorator]
+    @callback
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
         return BoschCameraOptionsFlow(config_entry)
 
     @classmethod
-    @callback  # type: ignore[untyped-decorator]
+    @callback
     def async_get_supported_subentry_types(
         cls, config_entry: config_entries.ConfigEntry
     ) -> dict[str, type[config_entries.ConfigSubentryFlow]]:
@@ -1103,7 +1103,7 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
 # subentries are a parallel top-level structure on the config entry, not
 # nested inside the flat options dict `_flatten_sections` round-trips).
 # ─────────────────────────────────────────────────────────────────────────────
-class AiTargetSubentryFlowHandler(config_entries.ConfigSubentryFlow):  # type: ignore[misc]
+class AiTargetSubentryFlowHandler(config_entries.ConfigSubentryFlow):
     """Add/edit a named AI-alert notify target (score threshold + condition + camera filter)."""
 
     async def async_step_user(
@@ -1165,7 +1165,7 @@ def _ai_target_schema() -> dict[Any, Any]:
     }
 
 
-class AiVisitorSubentryFlowHandler(config_entries.ConfigSubentryFlow):  # type: ignore[misc]
+class AiVisitorSubentryFlowHandler(config_entries.ConfigSubentryFlow):
     """Add/edit a known-visitor description injected into every camera's AI prompt."""
 
     async def async_step_user(
@@ -1215,7 +1215,7 @@ def _ai_visitor_schema() -> dict[Any, Any]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschCameraOptionsFlow(config_entries.OptionsFlow):  # type: ignore[misc]
+class BoschCameraOptionsFlow(config_entries.OptionsFlow):
     """Handle options: feature toggles + optional re-login."""
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:

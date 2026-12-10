@@ -32,8 +32,8 @@ from bosch_shc_camera_client.auth_utils import async_digest_request
 from homeassistant.components.camera import (
     Camera,
     CameraEntityFeature,
-    WebRTCSendMessage,
 )
+from homeassistant.components.camera.webrtc import WebRTCSendMessage
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -220,7 +220,7 @@ def _reported_status(
     return status
 
 
-class BoschCamera(CoordinatorEntity, Camera):  # type: ignore[misc]
+class BoschCamera(CoordinatorEntity["BoschCameraCoordinator"], Camera):
     """Represents a single Bosch Smart Home camera in Home Assistant.
 
     • Shows the latest motion-triggered JPEG snapshot (refreshed every scan_interval)
@@ -900,7 +900,7 @@ class BoschCamera(CoordinatorEntity, Camera):  # type: ignore[misc]
         return attrs
 
     # ── Live stream ───────────────────────────────────────────────────────────
-    @callback  # type: ignore[untyped-decorator]  # HA @callback is untyped (no py.typed)
+    @callback
     def close_webrtc_session(self, session_id: str) -> None:
         """Close a WebRTC session — no-op for unknown / never-established sessions.
 

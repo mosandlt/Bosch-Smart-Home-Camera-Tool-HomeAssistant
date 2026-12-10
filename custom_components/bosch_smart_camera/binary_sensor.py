@@ -32,8 +32,9 @@ from homeassistant.components.binary_sensor import (
     BinarySensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -101,7 +102,7 @@ async def async_setup_entry(
     # added by its own listener rather than the per-camera builder above.
     ldi_added: set[str] = set()
 
-    @callback  # type: ignore[untyped-decorator]
+    @callback
     def _add_ldi_entities() -> None:
         new: list[Any] = []
         # Forget cameras that left coordinator.data: their entity was removed
@@ -133,7 +134,9 @@ async def async_setup_entry(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class _BoschBinarySensorBase(CoordinatorEntity, BinarySensorEntity):  # type: ignore[misc]
+class _BoschBinarySensorBase(
+    CoordinatorEntity["BoschCameraCoordinator"], BinarySensorEntity
+):
     """Shared base for Bosch camera binary sensors."""
 
     # Disabled by default — enable explicitly in entity registry if desired
@@ -164,7 +167,7 @@ class _BoschBinarySensorBase(CoordinatorEntity, BinarySensorEntity):  # type: ig
         return self.coordinator.data.get(self._cam_id, {})  # type: ignore[no-any-return]
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         return {
             "identifiers": {(DOMAIN, self._cam_id)},
             "name": f"Bosch {self._cam_title}",
@@ -248,7 +251,7 @@ class _BoschBinarySensorBase(CoordinatorEntity, BinarySensorEntity):  # type: ig
 
 # ─────────────────────────────────────────────────────────────────────────────
 @dataclass(frozen=True, kw_only=True)
-class BoschBinarySensorEntityDescription(BinarySensorEntityDescription):  # type: ignore[misc]
+class BoschBinarySensorEntityDescription(BinarySensorEntityDescription):
     """Describes a Bosch camera binary sensor.
 
     Mirrors the `EntityDescription`-driven pattern used by Platinum-tier core
@@ -513,7 +516,7 @@ class BoschLocalDataInterfaceBinarySensor(BoschBinarySensorEntity):
 
     @property
     def _ldi_state(self) -> dict[str, Any]:
-        return self.coordinator.local_data_interface_cache.get(self._cam_id, {})  # type: ignore[no-any-return]
+        return self.coordinator.local_data_interface_cache.get(self._cam_id, {})
 
     @property
     def available(self) -> bool:

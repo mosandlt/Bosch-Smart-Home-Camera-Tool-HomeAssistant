@@ -27,8 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from aiohttp import web
-from homeassistant.components.http import HomeAssistantView
-from homeassistant.components.media_player import BrowseError, MediaClass
+from homeassistant.components.media_player.const import MediaClass
+from homeassistant.components.media_player.errors import BrowseError
 from homeassistant.components.media_source.error import Unresolvable
 from homeassistant.components.media_source.models import (
     BrowseMediaSource,
@@ -37,6 +37,7 @@ from homeassistant.components.media_source.models import (
     PlayMedia,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.http import HomeAssistantView
 from homeassistant.util import raise_if_invalid_path
 
 from .const import DEFAULT_OPTIONS, DOMAIN
@@ -912,7 +913,7 @@ def _node(
     )
 
 
-class BoschCameraMediaSource(MediaSource):  # type: ignore[misc]
+class BoschCameraMediaSource(MediaSource):
     name = "Bosch Camera"
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -1535,7 +1536,7 @@ class BoschCameraMediaSource(MediaSource):  # type: ignore[misc]
 
 
 # ── HTTP view ────────────────────────────────────────────────────────────────
-class BoschCameraMediaView(HomeAssistantView):  # type: ignore[misc]
+class BoschCameraMediaView(HomeAssistantView):
     """Serve event jpg/mp4 files from local FS or via SMB. Auth required."""
 
     name = f"api:{DOMAIN}:event"

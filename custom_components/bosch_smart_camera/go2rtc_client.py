@@ -80,7 +80,9 @@ async def _get_go2rtc_session(
     keep working without every one of them growing a
     `go2rtc_session`/`go2rtc_session_lock` attribute.
     """
-    existing = getattr(coordinator, "go2rtc_session", None)
+    existing: aiohttp.ClientSession | None = getattr(
+        coordinator, "go2rtc_session", None
+    )
     if existing is not None and not existing.closed:
         return existing
     if getattr(coordinator, "go2rtc_teardown_done", False):
@@ -104,9 +106,11 @@ async def _get_go2rtc_session(
         # Double-check inside the lock — another coroutine may have already
         # created it while we awaited the lock (register/unregister/
         # consumer-count can all fire concurrently across cameras).
-        existing = getattr(coordinator, "go2rtc_session", None)
-        if existing is not None and not existing.closed:
-            return existing
+        existing_again: aiohttp.ClientSession | None = getattr(
+            coordinator, "go2rtc_session", None
+        )
+        if existing_again is not None and not existing_again.closed:
+            return existing_again
         if getattr(coordinator, "go2rtc_teardown_done", False):
             raise RuntimeError(
                 "go2rtc session unavailable — coordinator is shutting down"

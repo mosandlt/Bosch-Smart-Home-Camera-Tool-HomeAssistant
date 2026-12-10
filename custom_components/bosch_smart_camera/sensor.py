@@ -20,7 +20,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Any, ClassVar
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -29,8 +29,9 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
@@ -210,7 +211,7 @@ async def async_setup_entry(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class _BoschSensorBase(CoordinatorEntity, SensorEntity):  # type: ignore[misc]
+class _BoschSensorBase(CoordinatorEntity["BoschCameraCoordinator"], SensorEntity):
     """Shared base for all Bosch camera sensors."""
 
     _attr_has_entity_name = True
@@ -236,7 +237,7 @@ class _BoschSensorBase(CoordinatorEntity, SensorEntity):  # type: ignore[misc]
         return self.coordinator.data.get(self._cam_id, {})  # type: ignore[no-any-return]
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         return {
             "identifiers": {(DOMAIN, self._cam_id)},
             "name": f"Bosch {self._cam_title}",
@@ -249,7 +250,7 @@ class _BoschSensorBase(CoordinatorEntity, SensorEntity):  # type: ignore[misc]
 
 # ─────────────────────────────────────────────────────────────────────────────
 @dataclass(frozen=True, kw_only=True)
-class BoschSensorEntityDescription(SensorEntityDescription):  # type: ignore[misc]
+class BoschSensorEntityDescription(SensorEntityDescription):
     """Describes a Bosch camera sensor.
 
     Mirrors the `EntityDescription`-driven pattern already used by
@@ -336,7 +337,7 @@ class BoschSensorEntity(_BoschSensorBase):
     @property
     def available(self) -> bool:
         if self.entity_description.available_fn is None:
-            return self.coordinator.last_update_success  # type: ignore[no-any-return]
+            return self.coordinator.last_update_success
         return self.entity_description.available_fn(self)
 
     @property
@@ -365,7 +366,7 @@ class BoschCameraStatusSensor(_BoschSensorBase):
     can use this single sensor to drive both visibility and alerting.
     """
 
-    _attr_options: ClassVar[list[str]] = _STATUS_SENSOR_OPTIONS
+    _attr_options: list[str] | None = _STATUS_SENSOR_OPTIONS
     _attr_device_class = SensorDeviceClass.ENUM
 
     def __init__(
@@ -657,7 +658,7 @@ class BoschAmbientLightSensor(BoschSensorEntity):
 
 # ─────────────────────────────────────────────────────────────────────────────
 def _led_dimmer_value(entity: BoschSensorEntity) -> int | None:
-    return entity.coordinator.rcp_dimmer_cache.get(entity._cam_id)  # type: ignore[no-any-return]
+    return entity.coordinator.rcp_dimmer_cache.get(entity._cam_id)
 
 
 def _led_dimmer_available(entity: BoschSensorEntity) -> bool:
@@ -697,7 +698,7 @@ class BoschLedDimmerSensor(BoschSensorEntity):
 
 # ─────────────────────────────────────────────────────────────────────────────
 def _clock_offset_value(entity: BoschSensorEntity) -> float | None:
-    return entity.coordinator.clock_offset(entity._cam_id)  # type: ignore[no-any-return]
+    return entity.coordinator.clock_offset(entity._cam_id)
 
 
 def _clock_offset_available(entity: BoschSensorEntity) -> bool:
@@ -1732,7 +1733,7 @@ class BoschAlarmStateSensor(_BoschSensorBase):
 
     @property
     def available(self) -> bool:
-        return self.coordinator.last_update_success  # type: ignore[no-any-return]
+        return self.coordinator.last_update_success
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -2234,7 +2235,7 @@ class BoschOnvifScopesSensor(BoschSensorEntity):
 
 
 def _rcp_version_value(entity: BoschSensorEntity) -> str | None:
-    return entity.coordinator.rcp_version_cache.get(entity._cam_id)  # type: ignore[no-any-return]
+    return entity.coordinator.rcp_version_cache.get(entity._cam_id)
 
 
 def _rcp_version_available(entity: BoschSensorEntity) -> bool:

@@ -24,8 +24,9 @@ from typing import Any
 
 from homeassistant.components.text import TextEntity, TextMode
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -68,7 +69,9 @@ async def async_setup_entry(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-class BoschAiSceneContextText(CoordinatorEntity, TextEntity, RestoreEntity):  # type: ignore[misc]
+class BoschAiSceneContextText(
+    CoordinatorEntity["BoschCameraCoordinator"], TextEntity, RestoreEntity
+):
     """Text entity: free-form per-camera scene-context hint for the AI
     Camera Analysis prompt builder.
 
@@ -114,7 +117,7 @@ class BoschAiSceneContextText(CoordinatorEntity, TextEntity, RestoreEntity):  # 
             self.coordinator.ai_analysis_scene_context[self._cam_id] = last_state.state
 
     @property
-    def device_info(self) -> dict[str, Any]:
+    def device_info(self) -> DeviceInfo:
         cam_data = self.coordinator.data.get(self._cam_id, {})
         cam_info = cam_data.get("info", {})
         return {

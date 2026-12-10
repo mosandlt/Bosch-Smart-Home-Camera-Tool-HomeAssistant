@@ -175,7 +175,7 @@ def _sync_mtime(hass: HomeAssistant, cam_id: str) -> float | None:
 async def snapshot_mtime(hass: HomeAssistant, cam_id: str) -> float | None:
     """Async: epoch mtime of the persisted snapshot for *cam_id*, or None."""
     cam_id = _validate_cam_id(cam_id)
-    return await hass.async_add_executor_job(_sync_mtime, hass, cam_id)  # type: ignore[no-any-return]  # value is correct at runtime; HA/external source is Any-typed
+    return await hass.async_add_executor_job(_sync_mtime, hass, cam_id)
 
 
 async def load_snapshot(hass: HomeAssistant, cam_id: str) -> bytes | None:
@@ -185,7 +185,7 @@ async def load_snapshot(hass: HomeAssistant, cam_id: str) -> bytes | None:
     Returns None on FileNotFoundError; logs WARNING on other OSError.
     """
     cam_id = _validate_cam_id(cam_id)
-    return await hass.async_add_executor_job(_sync_load, hass, cam_id)  # type: ignore[no-any-return]  # value is correct at runtime; HA/external source is Any-typed
+    return await hass.async_add_executor_job(_sync_load, hass, cam_id)
 
 
 def _sync_remove_all(hass: HomeAssistant) -> None:

@@ -163,7 +163,7 @@ async def async_setup_entry(
 
 # ─────────────────────────────────────────────────────────────────────────────
 @dataclass(frozen=True, kw_only=True)
-class BoschNumberEntityDescription(NumberEntityDescription):  # type: ignore[misc]
+class BoschNumberEntityDescription(NumberEntityDescription):
     """Describes a Bosch camera number entity.
 
     Mirrors the `EntityDescription`-driven pattern used by Platinum-tier core
@@ -195,7 +195,7 @@ class BoschNumberEntityDescription(NumberEntityDescription):  # type: ignore[mis
     ) = None
 
 
-class BoschNumberEntity(_BoschEntityBase, NumberEntity):  # type: ignore[misc]
+class BoschNumberEntity(_BoschEntityBase, NumberEntity):
     """Generic Bosch camera number entity driven by a `BoschNumberEntityDescription`.
 
     Implements the shared "read one cache field / write it back via one PUT"
@@ -231,9 +231,12 @@ class BoschNumberEntity(_BoschEntityBase, NumberEntity):  # type: ignore[misc]
         self.entity_description = description
         self._attr_unique_id = description.unique_id_fn(cam_id)
         self._attr_translation_key = description.translation_key
-        self._attr_native_min_value = description.native_min_value
-        self._attr_native_max_value = description.native_max_value
-        self._attr_native_step = description.native_step
+        if description.native_min_value is not None:
+            self._attr_native_min_value = description.native_min_value
+        if description.native_max_value is not None:
+            self._attr_native_max_value = description.native_max_value
+        if description.native_step is not None:
+            self._attr_native_step = description.native_step
         self._attr_native_unit_of_measurement = description.native_unit_of_measurement
         if description.mode is not None:
             self._attr_mode = description.mode
