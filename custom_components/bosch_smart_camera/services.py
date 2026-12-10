@@ -1452,6 +1452,14 @@ def _register_services(hass: HomeAssistant) -> None:
             return {"triggered": False, "reason": "nothing_notable"}
         return {"triggered": True, **result}
 
+    def _webhook_error(reason: str) -> HomeAssistantError:
+        """Translated error for a send_event_webhook call that did not deliver."""
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="webhook_send_failed",
+            translation_placeholders={"reason": reason},
+        )
+
     # send_event_webhook service — test/manual trigger
     # Uses live-entry iteration so the handler always reads the current options
     # even after an integration reload — no stale closure over a setup-time entry.
@@ -1464,23 +1472,23 @@ def _register_services(hass: HomeAssistant) -> None:
             _LOGGER.warning(
                 "send_event_webhook: no loaded entries for domain %s", DOMAIN
             )
-            return
+            raise _webhook_error("no loaded config entry")
         cur_opts = get_options(loaded[0])
         if not cur_opts.get(CONF_ENABLE_WEBHOOK_DELIVERY, False):
             _LOGGER.warning(
                 "send_event_webhook: webhook delivery is disabled in options"
             )
-            return
+            raise _webhook_error("webhook delivery is disabled in the options")
         url = cur_opts.get(CONF_WEBHOOK_URL, "").strip()
         if not url:
             _LOGGER.warning("send_event_webhook: webhook_url is not configured")
-            return
+            raise _webhook_error("webhook URL is not configured")
         if not url.lower().startswith(("http://", "https://")):
             _LOGGER.warning(
                 "send_event_webhook: webhook_url %r has invalid scheme — only http/https allowed",
                 url[:50],
             )
-            return
+            raise _webhook_error("webhook URL must start with http:// or https://")
         event_type_val: str = call.data.get("event_type", "MOVEMENT")
         entity_id_val: str = call.data.get("entity_id", "")
         # Resolve camera name from entity_id if given
@@ -1501,9 +1509,14 @@ def _register_services(hass: HomeAssistant) -> None:
             async with session.post(
                 url, json=payload, timeout=aiohttp.ClientTimeout(total=10)
             ) as resp:
-                _LOGGER.info("send_event_webhook: POST %s → HTTP %d", url, resp.status)
-        except aiohttp.ClientError as err:
-            _LOGGER.error("send_event_webhook: POST failed: %s", err)
+                _LOGGER.info("send_event_webhook: POST → HTTP %d", resp.status)
+                if resp.status >= 400:
+                    raise _webhook_error(f"HTTP {resp.status}")
+        except (aiohttp.ClientError, TimeoutError) as err:
+            _LOGGER.error("send_event_webhook: POST failed: %s", type(err).__name__)
+            # Never put str(err) in the message: aiohttp errors can embed the
+            # full URL (and its token) of the webhook.
+            raise _webhook_error(type(err).__name__) from err
 
     async def handle_migrate_flat_events(call: ServiceCall) -> None:
         """Move flat event files (camera/file) into date hierarchy (camera/year/month/day/file)."""

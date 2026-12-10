@@ -1292,6 +1292,11 @@ async def _set_light_component_locked(
                     cam_id[:8],
                     component,
                 )
+                if component == "intensity":
+                    # The intensity itself was already written by step 1
+                    # (url is only set when it succeeded); the /front enable
+                    # is a follow-up. Keep the written state, log only.
+                    ok = True
     elif not gen2 and token:
         # Gen1: single endpoint with combined body
         front = cache.get("front_light") or False

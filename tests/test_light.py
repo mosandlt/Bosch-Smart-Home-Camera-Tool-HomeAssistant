@@ -44,6 +44,9 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.bosch_smart_camera.const import DOMAIN
 
 CAM_ID = "11111111-1111-1111-1111-111111111111"
 
@@ -1878,7 +1881,10 @@ class TestFrontLightSyncsCameraLightCache:
         entity._put_lighting_switch = AsyncMock(return_value=False)
         entity._is_on = False
         entity._last_brightness = 80
-        await entity.async_turn_on()
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await entity.async_turn_on()
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         assert CAM_ID not in stub_coord_setup.light_set_at
 
     @pytest.mark.asyncio
@@ -1889,7 +1895,10 @@ class TestFrontLightSyncsCameraLightCache:
         entity._put_lighting_switch = AsyncMock(return_value=False)
         entity._is_on = True
         entity._brightness = 80
-        await entity.async_turn_off()
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await entity.async_turn_off()
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         assert CAM_ID not in stub_coord_setup.light_set_at
 
     @pytest.mark.asyncio
@@ -2089,7 +2098,10 @@ class TestLightWriteFailureGating:
         entity = self._front(stub_coord_setup, stub_entry)  # type: ignore[no-untyped-call]
         entity._is_on = True
         entity._brightness = 60
-        await entity.async_turn_off()
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await entity.async_turn_off()
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         assert entity._is_on is True, "is_on must stay True when the off-PUT fails"
         assert entity._brightness == 60, (
             "brightness must be unchanged on a failed off-PUT"
@@ -2103,7 +2115,10 @@ class TestLightWriteFailureGating:
         entity = self._top(stub_coord_setup, stub_entry)  # type: ignore[no-untyped-call]
         entity._is_on = True
         entity._brightness = 70
-        await entity.async_turn_off()
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await entity.async_turn_off()
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         assert entity._is_on is True, "is_on must stay True when the off-PUT fails"
         assert entity._brightness == 70, (
             "brightness must be unchanged on a failed off-PUT"
@@ -2710,7 +2725,10 @@ class TestRgbLedWhiteMode:
         entity = self._make(_white_cache(wb=-0.6))
         entity._put_lighting_switch = AsyncMock(return_value=False)
         entity._pending_mode, entity._pending_value = "color", "#00FF00"
-        await entity.async_turn_on()
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await entity.async_turn_on()
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         assert entity._pending_mode == "color"
         assert entity._is_on is False
 
@@ -2904,10 +2922,15 @@ class TestRgbLedColorToWhiteNudge:
             }
         )
         entity._put_lighting_switch = AsyncMock(return_value=False)
-        await entity.async_turn_on(**{ATTR_COLOR_TEMP_KELVIN: 6500})
+        with pytest.raises(HomeAssistantError):
+            await entity.async_turn_on(**{ATTR_COLOR_TEMP_KELVIN: 6500})
         assert entity._put_lighting_switch.await_count == 1
         entity._put_switch_endpoint.assert_not_awaited()
         entity._sync_wallwasher_cache.assert_not_called()
+        # optimistic attributes rolled back: still the camera's red, not the
+        # requested 6500 K white (-1.0)
+        assert entity._color_hex == "#FF0000"
+        assert entity._white_balance is None
 
     @pytest.mark.asyncio
     async def test_exact_write_failure_after_nudge_reports_led_on(self):
@@ -2923,7 +2946,10 @@ class TestRgbLedColorToWhiteNudge:
             }
         )
         entity._put_lighting_switch = AsyncMock(side_effect=[True, False])
-        await entity.async_turn_on(**{ATTR_COLOR_TEMP_KELVIN: 6500})
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await entity.async_turn_on(**{ATTR_COLOR_TEMP_KELVIN: 6500})
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         assert entity._is_on is True
         assert entity._brightness > 0
         entity._put_switch_endpoint.assert_not_awaited()
@@ -3064,3 +3090,14 @@ class TestPutLightingSwitchUnexpectedError:
 
         assert ok is False
         assert "lighting/switch error" in caplog.text
+
+
+def test_led_labels_are_distinct_per_light() -> None:
+    """Write-failure errors name the right light (top / bottom / RGB base)."""
+    from custom_components.bosch_smart_camera.light import (
+        BoschBottomLedLight,
+        BoschTopLedLight,
+    )
+
+    assert BoschTopLedLight._led_label == "Top LED"
+    assert BoschBottomLedLight._led_label == "Bottom LED"

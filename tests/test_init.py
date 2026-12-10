@@ -14441,6 +14441,14 @@ class TestAutoDescribeExceptionCaught:
             _init_mod._AI_MOTION_DEBOUNCE.clear()
 
 
+def _assert_webhook_error(err: HomeAssistantError) -> None:
+    """send_event_webhook failures surface as translated HomeAssistantError."""
+    assert err.translation_domain == DOMAIN
+    assert err.translation_key == "webhook_send_failed"
+    assert err.translation_placeholders is not None
+    assert "reason" in err.translation_placeholders
+
+
 class TestSendEventWebhookInvalidScheme:
     """Lines 8312-8316: handle_send_event_webhook rejects non-http(s) URLs."""
 
@@ -14468,7 +14476,9 @@ class TestSendEventWebhookInvalidScheme:
         with patch(
             f"{MODULE}.services.async_get_clientsession", return_value=session_mock
         ):
-            await handler(_make_call({"event_type": "MOVEMENT"}))
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(_make_call({"event_type": "MOVEMENT"}))
+            _assert_webhook_error(exc_info.value)
 
         session_mock.post.assert_not_called()
 
@@ -14495,7 +14505,9 @@ class TestSendEventWebhookInvalidScheme:
         with patch(
             f"{MODULE}.services.async_get_clientsession", return_value=session_mock
         ):
-            await handler(_make_call({"event_type": "INTRUSION"}))
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(_make_call({"event_type": "INTRUSION"}))
+            _assert_webhook_error(exc_info.value)
 
         session_mock.post.assert_not_called()
 
@@ -14555,7 +14567,9 @@ class TestSendEventWebhookInvalidScheme:
         with patch(
             f"{MODULE}.services.async_get_clientsession", return_value=session_mock
         ):
-            await handler(_make_call({"event_type": "MOVEMENT"}))
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(_make_call({"event_type": "MOVEMENT"}))
+            _assert_webhook_error(exc_info.value)
 
         session_mock.post.assert_not_called()
 
@@ -14582,7 +14596,9 @@ class TestSendEventWebhookInvalidScheme:
         with patch(
             f"{MODULE}.services.async_get_clientsession", return_value=session_mock
         ):
-            await handler(_make_call({"event_type": "MOVEMENT"}))
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(_make_call({"event_type": "MOVEMENT"}))
+            _assert_webhook_error(exc_info.value)
 
         session_mock.post.assert_not_called()
 
@@ -14609,9 +14625,45 @@ class TestSendEventWebhookInvalidScheme:
         with patch(
             f"{MODULE}.services.async_get_clientsession", return_value=session_mock
         ):
-            await handler(_make_call({"event_type": "MOVEMENT"}))
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(_make_call({"event_type": "MOVEMENT"}))
+            _assert_webhook_error(exc_info.value)
 
         session_mock.post.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_send_webhook_transport_error_does_not_leak_url(self) -> None:
+        """aiohttp errors embed the URL (and token) in str(err): the raised
+        error must carry only the exception class name."""
+        import aiohttp
+
+        secret_url = "https://h.example/hook?token=SECRET"
+        hass = _make_hass_ai_describe_snapshot()
+        entry = _make_entry_ai_describe_snapshot(
+            options={"enable_webhook_delivery": True, "webhook_url": secret_url}
+        )
+        coord_stub = _make_coord_stub_ai_describe_snapshot([CAM_ID], entry)
+        entry.runtime_data = coord_stub
+
+        handlers, _ = await _setup_and_get_handlers(hass, entry, coord_stub)
+        hass.config_entries.async_loaded_entries = MagicMock(return_value=[entry])
+        handler = handlers.get("send_event_webhook")
+        assert handler is not None
+
+        session_mock = MagicMock()
+        session_mock.post = MagicMock(
+            side_effect=aiohttp.ClientError(f"Cannot connect to {secret_url}")
+        )
+        with patch(
+            f"{MODULE}.services.async_get_clientsession", return_value=session_mock
+        ):
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(_make_call({"event_type": "MOVEMENT"}))
+        err = exc_info.value
+        assert "SECRET" not in str(err)
+        assert "h.example" not in str(err)
+        assert "SECRET" not in str(err.translation_placeholders)
+        assert err.translation_placeholders == {"reason": "ClientError"}
 
 
 # Coverage for the `analyze_camera_ai` service (on-demand structured AI
@@ -33058,6 +33110,7 @@ class TestSetupEntrySendEventWebhookService:
         *,
         session: MagicMock | None = None,
         fake_state: Any = None,
+        expect_error: bool = False,
     ) -> tuple[Any, MagicMock]:
         """Run async_setup_entry + invoke service handler, keep patches active throughout."""
         from custom_components.bosch_smart_camera import async_setup_entry
@@ -33116,7 +33169,11 @@ class TestSetupEntrySendEventWebhookService:
             call = SimpleNamespace(
                 data=service_call_data, context=SimpleNamespace(user_id="admin-user")
             )
-            if handler:
+            if handler and expect_error:
+                with pytest.raises(HomeAssistantError) as exc_info:
+                    await handler(call)
+                _assert_webhook_error(exc_info.value)
+            elif handler:
                 await handler(call)
 
         return hass, session
@@ -33182,6 +33239,7 @@ class TestSetupEntrySendEventWebhookService:
                 CONF_WEBHOOK_URL: "https://example.com/hook",
             },
             {"event_type": "MOVEMENT", "entity_id": ""},
+            expect_error=True,
         )
         session.post.assert_not_called()
 
@@ -33195,6 +33253,7 @@ class TestSetupEntrySendEventWebhookService:
         _, session = await self._run_service_test(
             {CONF_ENABLE_WEBHOOK_DELIVERY: True, CONF_WEBHOOK_URL: ""},
             {"event_type": "MOVEMENT", "entity_id": ""},
+            expect_error=True,
         )
         session.post.assert_not_called()
 
@@ -33253,7 +33312,7 @@ class TestSetupEntrySendEventWebhookService:
         error_session = MagicMock()
         error_session.post = MagicMock(return_value=ctx)
 
-        # Must not raise
+        # aiohttp error is surfaced as a translated HomeAssistantError
         await self._run_service_test(
             {
                 CONF_ENABLE_WEBHOOK_DELIVERY: True,
@@ -33261,6 +33320,48 @@ class TestSetupEntrySendEventWebhookService:
             },
             {"event_type": "MOVEMENT", "entity_id": ""},
             session=error_session,
+            expect_error=True,
+        )
+
+    async def test_service_handler_http_error_status_raises(self) -> None:
+        """HTTP >= 400 from the webhook endpoint → translated HomeAssistantError."""
+        from custom_components.bosch_smart_camera.const import (
+            CONF_ENABLE_WEBHOOK_DELIVERY,
+            CONF_WEBHOOK_URL,
+        )
+
+        session = self._make_service_session(status=500)
+        _, session = await self._run_service_test(
+            {
+                CONF_ENABLE_WEBHOOK_DELIVERY: True,
+                CONF_WEBHOOK_URL: "https://example.com/hook",
+            },
+            {"event_type": "MOVEMENT", "entity_id": ""},
+            session=session,
+            expect_error=True,
+        )
+        session.post.assert_called_once()
+
+    async def test_service_handler_timeout_raises(self) -> None:
+        """TimeoutError during POST → translated HomeAssistantError."""
+        from custom_components.bosch_smart_camera.const import (
+            CONF_ENABLE_WEBHOOK_DELIVERY,
+            CONF_WEBHOOK_URL,
+        )
+
+        ctx = MagicMock()
+        ctx.__aenter__ = AsyncMock(side_effect=TimeoutError())
+        ctx.__aexit__ = AsyncMock(return_value=None)
+        timeout_session = MagicMock()
+        timeout_session.post = MagicMock(return_value=ctx)
+        await self._run_service_test(
+            {
+                CONF_ENABLE_WEBHOOK_DELIVERY: True,
+                CONF_WEBHOOK_URL: "https://example.com/hook",
+            },
+            {"event_type": "MOVEMENT", "entity_id": ""},
+            session=timeout_session,
+            expect_error=True,
         )
 
 
@@ -37846,9 +37947,11 @@ class TestSendEventWebhookNoLoadedEntries:
                 data={"event_type": "MOVEMENT", "entity_id": ""},
                 context=SimpleNamespace(user_id="admin-user"),
             )
-            await handler(call)
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await handler(call)
+            _assert_webhook_error(exc_info.value)
 
-        # Lines 6342-6343: warning logged, early return
+        # Lines 6342-6343: warning logged, then translated error
         no_entries_warnings = [
             w for w in logged_warnings if "no loaded entries" in str(w).lower()
         ]

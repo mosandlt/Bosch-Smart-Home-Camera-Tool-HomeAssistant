@@ -16,8 +16,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from bosch_shc_camera_client.cameras import BoschCameraError
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bosch_smart_camera import ldi_rest
+from custom_components.bosch_smart_camera.const import DOMAIN
 from custom_components.bosch_smart_camera.ldi_local import (
     LDI_SETTINGS_MAX_AGE_SEC,
     merge_local_into_cfg,
@@ -427,7 +429,10 @@ class TestWrites:
             ),
             patch(f"{SW}.async_get_bosch_cloud_session", new=AsyncMock()),
         ):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await sw.async_turn_off()
+        assert exc_info.value.translation_domain == DOMAIN
+        assert exc_info.value.translation_key == "write_failed"
         assert not c.ldi_rest_state[CAM].get("writes")
 
     @pytest.mark.asyncio

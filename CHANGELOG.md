@@ -7,6 +7,11 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+### Changed
+
+- **Failed actions are now reported as errors instead of being ignored.** Switches, numbers, lights and selects, and the `send_event_webhook` action, raise a translated error when the camera or Bosch cloud does not accept a change (for example when privacy mode blocks panning). An automation step that fails now stops the automation unless that step uses `continue_on_error: true`, notably for the privacy switch. A failed follow-up write after a successful main write (such as enabling the front light after setting its brightness) is only logged. Webhook errors no longer include the webhook URL.
+- **Entity names are translated, and returning cameras get their entities back.** Sensor and notification-type switch names follow your language, a camera that comes back after being removed gets its entities again without a reload, token errors are translated, and manual login now checks camera access like the browser login does.
+
 ## [v18.3.4] - 2026-12-10
 
 ### Changed

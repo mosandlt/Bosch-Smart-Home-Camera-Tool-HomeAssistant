@@ -1175,6 +1175,15 @@
     },
     "camera_list_authorization_failed": {
       "message": "Bosch hat die Kamera-API mit 'sh:authorization.failed' ({detail}) abgelehnt — das ist ein Konto-/Berechtigungsproblem auf Bosch-Seite, kein Anmeldeproblem. Eine erneute Anmeldung behebt es nicht. Öffne die offizielle Bosch Smart Camera App und schließe dort bei der nächsten Anmeldung jeden angezeigten Registrierungs- oder Nutzungsbedingungs-Bildschirm ab — diese Integration meldet sich nur an und führt die separate Kamerakonto-Registrierung nicht durch. Erscheint kein solcher Bildschirm, wende dich an den Bosch-Support."
+    },
+    "write_failed": {
+      "message": "{camera}: {feature} konnte nicht geändert werden — die Kamera oder die Bosch-Cloud hat die Änderung nicht angenommen"
+    },
+    "privacy_blocks_write": {
+      "message": "{camera}: {feature} kann bei aktivem Privatmodus nicht geändert werden — schalte zuerst den Privatmodus aus"
+    },
+    "webhook_send_failed": {
+      "message": "Event-Webhook konnte nicht gesendet werden: {reason}"
     }
   },
   "issues": {

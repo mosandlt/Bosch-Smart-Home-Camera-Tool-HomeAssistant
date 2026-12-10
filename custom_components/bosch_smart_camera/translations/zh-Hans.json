@@ -1097,6 +1097,15 @@
     },
     "camera_list_authorization_failed": {
       "message": "Bosch 以 'sh:authorization.failed'（{detail}）拒绝了摄像头 API — 这是 Bosch 方面的账户/权限问题，而非登录问题，重新认证无法解决。请打开官方 Bosch Smart Camera 应用，并完成下次登录时显示的任何注册或使用条款界面 — 本集成仅负责登录，不执行该单独的摄像头账户注册步骤。如果没有出现此类界面，请联系 Bosch 支持。"
+    },
+    "write_failed": {
+      "message": "{camera}：无法更改{feature} — 摄像头或 Bosch 云未接受该更改"
+    },
+    "privacy_blocks_write": {
+      "message": "{camera}：隐私模式开启时无法更改{feature} — 请先关闭隐私模式"
+    },
+    "webhook_send_failed": {
+      "message": "无法发送事件 Webhook：{reason}"
     }
   },
   "issues": {

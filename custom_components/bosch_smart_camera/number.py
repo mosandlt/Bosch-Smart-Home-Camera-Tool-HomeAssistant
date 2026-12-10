@@ -53,6 +53,8 @@ from .guards import (
     _get_cam_lock,
     _is_gen2_indoor,
     _warn_if_privacy_on,
+    raise_write_failed,
+    raise_write_failed_privacy_aware,
     skip_write_without_cloud_block,
 )
 from .ldi_local import (
@@ -318,7 +320,11 @@ class BoschPanNumber(BoschNumberEntity):
         # Invert sign when the camera is ceiling-mounted so the user-visible
         # direction matches the camera-physical pan direction.
         actual = -int(value) if self._rotation_180() else int(value)
-        await self.coordinator.async_cloud_set_pan(self._cam_id, actual)
+        if not await self.coordinator.async_cloud_set_pan(self._cam_id, actual):
+            _LOGGER.warning("Pan write failed for %s", self._cam_id[:8])
+            raise_write_failed_privacy_aware(
+                self.coordinator, self._cam_id, "pan position", self._cam_title
+            )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -375,6 +381,8 @@ async def _speaker_level_set(entity: BoschNumberEntity, value: float) -> None:
                 "Failed to set speaker level for %s: HTTP error", entity._cam_id
             )
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("speaker level", entity._cam_title)
 
 
 SPEAKER_LEVEL_DESCRIPTION = BoschNumberEntityDescription(
@@ -506,6 +514,7 @@ async def _front_light_intensity_set(entity: BoschNumberEntity, value: float) ->
             value,
             entity._cam_id[:8],
         )
+        raise_write_failed("front light intensity", entity._cam_title)
 
 
 FRONT_LIGHT_INTENSITY_DESCRIPTION = BoschNumberEntityDescription(
@@ -562,7 +571,11 @@ async def _lens_elevation_set(entity: BoschNumberEntity, value: float) -> None:
     )
     if success:
         entity.coordinator.lens_elevation_cache[entity._cam_id] = value
+    else:
+        _LOGGER.warning("Lens elevation write failed for %s", entity._cam_id[:8])
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("lens elevation", entity._cam_title)
 
 
 LENS_ELEVATION_DESCRIPTION = BoschNumberEntityDescription(
@@ -632,7 +645,11 @@ async def _microphone_level_set(entity: BoschNumberEntity, value: float) -> None
             # The lock serializes audio writes; keep the whole sent block so the
             # next write does not fall back to a stale cached speaker level.
             entity.coordinator.audio_cache.setdefault(entity._cam_id, {}).update(audio)
+        else:
+            _LOGGER.warning("Microphone level write failed for %s", entity._cam_id[:8])
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("microphone level", entity._cam_title)
 
 
 MICROPHONE_LEVEL_DESCRIPTION = BoschNumberEntityDescription(
@@ -769,9 +786,8 @@ async def _white_balance_set(entity: BoschNumberEntity, value: float) -> None:
                         cam_id, "lighting/switch/front", {"enabled": True}
                     )
                     if not enabled:
-                        # The group is still disabled: don't stamp the write
-                        # lock / optimistic state, let the next poll correct it.
-                        ok = False
+                        # Follow-up write: the white balance itself was
+                        # accepted, so keep its state and only log.
                         _LOGGER.warning(
                             "Front light enable failed after white balance "
                             "write for %s",
@@ -800,6 +816,8 @@ async def _white_balance_set(entity: BoschNumberEntity, value: float) -> None:
     else:
         _LOGGER.warning("White balance write failed for %s", cam_id[:8])
     entity.async_write_ha_state()
+    if not ok:
+        raise_write_failed("white balance", entity._cam_title)
 
 
 WHITE_BALANCE_DESCRIPTION = BoschNumberEntityDescription(
@@ -880,6 +898,8 @@ async def _led_brightness_set(entity: BoschNumberEntity, value: float) -> None:
             entity._cam_id[:8],
         )
     entity.async_write_ha_state()
+    if not ok:
+        raise_write_failed("LED brightness", entity._cam_title)
 
 
 TOP_LED_BRIGHTNESS_DESCRIPTION = BoschNumberEntityDescription(
@@ -990,7 +1010,13 @@ async def _motion_light_sensitivity_set(
         )
         if success:
             entity.coordinator.motion_light_cache[entity._cam_id] = cache
+        else:
+            _LOGGER.warning(
+                "Motion light sensitivity write failed for %s", entity._cam_id[:8]
+            )
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("motion light sensitivity", entity._cam_title)
 
 
 MOTION_LIGHT_SENSITIVITY_DESCRIPTION = BoschNumberEntityDescription(
@@ -1080,7 +1106,13 @@ async def _darkness_threshold_set(entity: BoschNumberEntity, value: float) -> No
         )
         if success:
             entity.coordinator.global_lighting_cache[entity._cam_id] = body
+        else:
+            _LOGGER.warning(
+                "Darkness threshold write failed for %s", entity._cam_id[:8]
+            )
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("darkness threshold", entity._cam_title)
 
 
 DARKNESS_THRESHOLD_DESCRIPTION = BoschNumberEntityDescription(
@@ -1174,7 +1206,11 @@ async def _power_led_brightness_set(entity: BoschNumberEntity, value: float) -> 
     )
     if success:
         entity.coordinator.icon_led_brightness_cache[entity._cam_id] = val
+    else:
+        _LOGGER.warning("Power LED brightness write failed for %s", entity._cam_id[:8])
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("power LED brightness", entity._cam_title)
 
 
 POWER_LED_BRIGHTNESS_DESCRIPTION = BoschNumberEntityDescription(
@@ -1254,7 +1290,11 @@ async def _alarm_delay_set(entity: BoschNumberEntity, value: float) -> None:
         # Write-lock so the slow-tier poll doesn't revert this before the
         # cloud reflects it (mirrors the intrusion-config pattern).
         entity.coordinator.alarm_settings_set_at[entity._cam_id] = _time.monotonic()
+    else:
+        _LOGGER.warning("Alarm setting write failed for %s", entity._cam_id[:8])
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("alarm settings", entity._cam_title)
 
 
 ALARM_DELAY_DESCRIPTION = BoschNumberEntityDescription(
@@ -1419,6 +1459,8 @@ async def _intrusion_set(entity: BoschNumberEntity, value: float) -> None:
             "Failed to set intrusion %s for %s", entity._field, entity._cam_id[:8]
         )
     entity.async_write_ha_state()
+    if not success:
+        raise_write_failed("intrusion detection", entity._cam_title)
 
 
 INTRUSION_SENSITIVITY_DESCRIPTION = BoschNumberEntityDescription(

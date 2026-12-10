@@ -38,7 +38,7 @@ from homeassistant.util.color import color_temperature_to_rgb
 from . import CLOUD_API, DOMAIN  # type: ignore[attr-defined]
 from .cloud_ssl import async_get_bosch_cloud_session
 from .dynamic_devices import register_dynamic_camera_listener
-from .guards import _warn_if_privacy_on
+from .guards import _warn_if_privacy_on, raise_write_failed
 from .shc import (
     clear_pending_front_white_balance,
     get_lighting_lock,
@@ -137,6 +137,7 @@ class _BoschLightBase(CoordinatorEntity, LightEntity, RestoreEntity):  # type: i
     the card's color circles fall back to warm-white default.
     """
 
+    _led_label: str = "RGB Light"
     _led_key: str = (
         ""  # "frontLightSettings", "topLedLightSettings", "bottomLedLightSettings"
     )
@@ -648,6 +649,14 @@ class _BoschRgbLedLight(_BoschLightBase):
         rgb = kwargs.get(ATTR_RGB_COLOR)
         kelvin = kwargs.get(ATTR_COLOR_TEMP_KELVIN)
         was_off = not self._is_on
+        # Snapshot the optimistic fields so a failed write leaves no trace.
+        snapshot = (
+            self._color_hex,
+            self._white_balance,
+            self._last_color_hex,
+            self._last_white_balance,
+            self._last_brightness,
+        )
 
         mode: str
         value: str | float
@@ -719,10 +728,17 @@ class _BoschRgbLedLight(_BoschLightBase):
                     lock_held=True,
                 )
                 if not nudge_ok:
-                    # Nothing was written: skip the exact write instead of
-                    # reporting a half-applied state.
+                    # Nothing was written: skip the exact write, roll back the
+                    # optimistic attributes and report the failure.
+                    (
+                        self._color_hex,
+                        self._white_balance,
+                        self._last_color_hex,
+                        self._last_white_balance,
+                        self._last_brightness,
+                    ) = snapshot
                     self.async_write_ha_state()
-                    return
+                    raise_write_failed(self._led_label, self._cam_title)
                 nudged = True
 
             if mode == _MODE_COLOR:
@@ -742,7 +758,8 @@ class _BoschRgbLedLight(_BoschLightBase):
             # Only commit the optimistic on-state if the PUT actually succeeded —
             # otherwise is_on/brightness (raw instance vars) would show the light ON
             # after a failed write until the next slow poll corrects it.
-            if await self._put_lighting_switch(body, lock_held=True):
+            put_ok = await self._put_lighting_switch(body, lock_held=True)
+            if put_ok:
                 self._brightness = api_brightness
                 self._last_brightness = api_brightness
                 self._is_on = True
@@ -761,7 +778,17 @@ class _BoschRgbLedLight(_BoschLightBase):
                 # The camera did change: stamp the write so an in-flight lighting
                 # confirm (shc._refresh_lighting_switch_after_on) is discarded.
                 self.coordinator.light_set_at[self._cam_id] = time.monotonic()
+        if not put_ok and not nudged:
+            (
+                self._color_hex,
+                self._white_balance,
+                self._last_color_hex,
+                self._last_white_balance,
+                self._last_brightness,
+            ) = snapshot
         self.async_write_ha_state()
+        if not put_ok:
+            raise_write_failed(self._led_label, self._cam_title)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         # Remember current settings before turning off
@@ -771,7 +798,8 @@ class _BoschRgbLedLight(_BoschLightBase):
             self._last_color_hex = self._color_hex
         async with get_lighting_lock(self.coordinator, self._cam_id):
             body = {self._led_key: {"brightness": 0}}
-            if await self._put_lighting_switch(body, lock_held=True):
+            put_ok = await self._put_lighting_switch(body, lock_held=True)
+            if put_ok:
                 self._is_on = False
                 self._brightness = 0
                 # If BOTH top+bottom are now off, also disable topdown switch
@@ -782,12 +810,15 @@ class _BoschRgbLedLight(_BoschLightBase):
                     await self._put_switch_endpoint("topdown", False)
                 self._sync_wallwasher_cache()
         self.async_write_ha_state()
+        if not put_ok:
+            raise_write_failed(self._led_label, self._cam_title)
 
 
 class BoschTopLedLight(_BoschRgbLedLight):
     """Light entity: Top LED (oberes Licht) — RGB color + brightness."""
 
     _led_key = "topLedLightSettings"
+    _led_label = "Top LED"
 
     def __init__(self, coordinator: Any, cam_id: str, entry: ConfigEntry) -> None:
         super().__init__(coordinator, cam_id, entry)
@@ -800,6 +831,7 @@ class BoschBottomLedLight(_BoschRgbLedLight):
     """Light entity: Bottom LED (unteres Licht) — RGB color + brightness."""
 
     _led_key = "bottomLedLightSettings"
+    _led_label = "Bottom LED"
 
     def __init__(self, coordinator: Any, cam_id: str, entry: ConfigEntry) -> None:
         super().__init__(coordinator, cam_id, entry)
@@ -894,7 +926,8 @@ class BoschFrontLight(_BoschLightBase):
             }
         }
         async with get_lighting_lock(self.coordinator, self._cam_id):
-            if await self._put_lighting_switch(body, lock_held=True):
+            put_ok = await self._put_lighting_switch(body, lock_held=True)
+            if put_ok:
                 self._brightness = api_brightness
                 self._last_brightness = api_brightness
                 self._is_on = True
@@ -907,6 +940,8 @@ class BoschFrontLight(_BoschLightBase):
                 # success — see the matching comment in _BoschRgbLedLight.
                 self._sync_wallwasher_cache()
         self.async_write_ha_state()
+        if not put_ok:
+            raise_write_failed("Front Light", self._cam_title)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         # Send brightness=0 to update cache + camera state (like the Bosch app does),
@@ -916,12 +951,15 @@ class BoschFrontLight(_BoschLightBase):
         wb = self._white_balance if self._white_balance is not None else -1.0
         remember_front_brightness(self.coordinator, self._cam_id, self._brightness)
         async with get_lighting_lock(self.coordinator, self._cam_id):
-            if await self._put_lighting_switch(
+            put_ok = await self._put_lighting_switch(
                 {self._led_key: {"brightness": 0, "color": None, "whiteBalance": wb}},
                 lock_held=True,
-            ):
+            )
+            if put_ok:
                 self._is_on = False
                 self._brightness = 0
                 await self._put_switch_endpoint("front", False)
                 self._sync_wallwasher_cache()
         self.async_write_ha_state()
+        if not put_ok:
+            raise_write_failed("Front Light", self._cam_title)

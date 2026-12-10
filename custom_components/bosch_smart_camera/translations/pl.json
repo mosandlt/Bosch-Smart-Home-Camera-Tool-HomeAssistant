@@ -1097,6 +1097,15 @@
     },
     "camera_list_authorization_failed": {
       "message": "Bosch odrzucił API kamer z kodem 'sh:authorization.failed' ({detail}) — to problem z kontem/uprawnieniami po stronie Bosch, a nie z logowaniem. Ponowne uwierzytelnienie go nie rozwiąże. Otwórz oficjalną aplikację Bosch Smart Camera i dokończ każdy ekran rejestracji lub warunków użytkowania wyświetlony przy następnym logowaniu — ta integracja tylko loguje się i nie wykonuje osobnej rejestracji konta kamery. Jeśli taki ekran się nie pojawi, skontaktuj się z pomocą techniczną Bosch."
+    },
+    "write_failed": {
+      "message": "{camera}: nie udało się zmienić {feature} — kamera lub chmura Bosch nie zaakceptowała zmiany"
+    },
+    "privacy_blocks_write": {
+      "message": "{camera}: nie można zmienić {feature}, gdy tryb prywatności jest włączony — najpierw wyłącz tryb prywatności"
+    },
+    "webhook_send_failed": {
+      "message": "Nie udało się wysłać webhooka zdarzenia: {reason}"
     }
   },
   "issues": {

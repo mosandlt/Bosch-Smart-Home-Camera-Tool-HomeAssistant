@@ -1097,6 +1097,15 @@
     },
     "camera_list_authorization_failed": {
       "message": "A Bosch rejeitou a API das câmaras com 'sh:authorization.failed' ({detail}) — é um problema de conta/permissões do lado da Bosch, não de início de sessão. Autenticar novamente não o resolve. Abra a app oficial Bosch Smart Camera e conclua qualquer ecrã de registo ou termos de utilização apresentado no próximo início de sessão — esta integração apenas inicia sessão e não efetua esse registo separado da conta de câmara. Se nenhum ecrã aparecer, contacte o suporte da Bosch."
+    },
+    "write_failed": {
+      "message": "{camera}: não foi possível alterar {feature} — a câmara ou a nuvem Bosch não aceitou a alteração"
+    },
+    "privacy_blocks_write": {
+      "message": "{camera}: não é possível alterar {feature} enquanto o modo de privacidade está ativo — desative primeiro o modo de privacidade"
+    },
+    "webhook_send_failed": {
+      "message": "Não foi possível enviar o webhook de evento: {reason}"
     }
   },
   "issues": {

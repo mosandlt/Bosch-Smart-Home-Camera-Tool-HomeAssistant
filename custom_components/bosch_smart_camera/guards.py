@@ -201,6 +201,35 @@ def wrap_service_errors(action: str) -> Iterator[None]:
         ) from err
 
 
+def raise_write_failed(feature: str, camera: str) -> NoReturn:
+    """Raise the translated error for an entity write that no path accepted.
+
+    Shared by every platform's turn_on/off / set_value / select_option so a
+    rejected write surfaces to the caller (UI toast, automation trace) instead
+    of only being logged (quality-scale rule action-exceptions). Callers keep
+    their own log line / persistent_notification and must leave the entity
+    state exactly as it was before the failed write (no optimistic update).
+    """
+    raise HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key="write_failed",
+        translation_placeholders={"feature": feature, "camera": camera},
+    )
+
+
+def raise_write_failed_privacy_aware(
+    coordinator: Any, cam_id: str, feature: str, camera: str
+) -> NoReturn:
+    """Like `raise_write_failed`, but name privacy mode when it blocked the write."""
+    if getattr(coordinator, "shc_state_cache", {}).get(cam_id, {}).get("privacy_mode"):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="privacy_blocks_write",
+            translation_placeholders={"feature": feature, "camera": camera},
+        )
+    raise_write_failed(feature, camera)
+
+
 def raise_lib_error(
     action: str,
     err: BoschCameraError,

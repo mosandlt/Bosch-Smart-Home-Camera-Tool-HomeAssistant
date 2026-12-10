@@ -38,7 +38,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NoReturn
 from urllib.parse import urlsplit, urlunsplit
 
 from bosch_shc_camera_client.cameras import BoschCameraError, fetch_json
@@ -46,7 +46,11 @@ from bosch_shc_camera_client.settings import put_setting
 from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError, Unauthorized
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
@@ -64,6 +68,7 @@ from .guards import (
     _is_gen2_indoor,
     _warn_if_privacy_on,
     async_require_admin,
+    raise_write_failed,
     skip_write_without_cloud_block,
 )
 from .ldi_local import (
@@ -155,6 +160,7 @@ class _BoschSwitchBase(CoordinatorEntity, SwitchEntity):  # type: ignore[misc]
         cache: dict[str, Any],
         set_at: dict[str, float] | FloatFieldView,
         cache_value: Any,
+        label: str = "",
     ) -> None:
         """PUT `endpoint`; on success, cache `cache_value` + stamp `set_at`.
 
@@ -174,6 +180,8 @@ class _BoschSwitchBase(CoordinatorEntity, SwitchEntity):  # type: ignore[misc]
             cache[self._cam_id] = cache_value
             set_at[self._cam_id] = time.monotonic()
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed(label or endpoint, self._cam_title)
 
     async def _require_admin(self) -> None:
         """Reject the call unless the calling user is a resolvable admin.
@@ -206,14 +214,13 @@ class _BoschSwitchBase(CoordinatorEntity, SwitchEntity):  # type: ignore[misc]
             err.entity_id = self.entity_id
             raise
 
-    def _warn_write_failed(self, feature: str, desired_label: str) -> None:
-        """Log a total write failure the cloud setter otherwise swallows.
+    def _warn_write_failed(self, feature: str, desired_label: str) -> NoReturn:
+        """Log a total write failure, then raise it to the caller.
 
-        The setters (shc.py) never raise — an automation calling into a
-        switch must keep running its later steps — so a total failure
-        across every fallback path is otherwise invisible: `is_on` still
-        reflects the last cached state and the UI just reverts with zero
-        explanation.
+        The setters (shc.py) never raise, so the entity is the one that turns
+        a total failure across every fallback path into a
+        `HomeAssistantError` (quality-scale action-exceptions). The log line
+        stays; `is_on` is untouched (still the last cached state).
         """
         _LOGGER.warning(
             "%s toggle for %s (%s) failed on all paths — state unchanged",
@@ -221,6 +228,7 @@ class _BoschSwitchBase(CoordinatorEntity, SwitchEntity):  # type: ignore[misc]
             self._cam_title,
             desired_label,
         )
+        raise_write_failed(feature, self._cam_title)
 
     @property
     def available(self) -> bool:
@@ -1356,19 +1364,17 @@ class BoschPrivacyModeSwitch(_BoschSwitchBase):
             self._cam_id, desired
         )
         if not success:
-            # The cascade (cloud → Gen2 LOCAL RCP → SHC) never raises — an
-            # automation calling this must keep running its later steps
-            # (see _request_privacy). But that means a total failure is
-            # otherwise silent to whoever pressed the switch: `is_on` still
-            # reflects the last cached state, so the UI just reverts with
-            # zero explanation. Log it here so it's at least visible without
-            # digging through shc.py's persistent_notification.
+            # The cascade (cloud → Gen2 LOCAL RCP → SHC) itself never raises;
+            # a total failure is logged here and raised as a translated
+            # HomeAssistantError below. An automation step that fails stops
+            # the automation unless it uses `continue_on_error: true`.
             _LOGGER.warning(
                 "Privacy toggle for %s (%s) failed on all paths "
                 "(cloud+local RCP+SHC) — state unchanged",
                 self._cam_title,
                 "ON" if desired else "OFF",
             )
+            raise_write_failed("Privacy mode", self._cam_title)
 
     async def _flush_pending_privacy(self) -> None:
         """Apply whatever the latest pending desired state is, then clear it."""
@@ -1415,11 +1421,11 @@ class BoschPrivacyModeSwitch(_BoschSwitchBase):
         """Set privacy to `desired`, debouncing/coalescing during cooldown.
 
         Apply immediately when allowed; otherwise remember the latest desired
-        state and apply it once the cooldown / warm-up clears. NEVER raises —
-        an automation calling this must keep running its later steps (a raised
-        ServiceValidationError would abort the whole action sequence). The
-        card's optimistic flip stays correct because `is_on` reflects the
-        pending state until the write lands.
+        state and apply it once the cooldown / warm-up clears. An immediate
+        write that no path accepts raises HomeAssistantError (action-
+        exceptions); a deferred write runs in a background task, where the
+        failure is only logged. The card's optimistic flip stays correct
+        because `is_on` reflects the pending state until the write lands.
         """
         self._pending_privacy = desired
         if self._privacy_block_remaining() <= 0:
@@ -1512,11 +1518,12 @@ class BoschMotionEnabledSwitch(_BoschSwitchBase):
         sensitivity = (
             settings.get("motionAlarmConfiguration", "HIGH") if settings else "HIGH"
         )
-        await self.coordinator.async_put_camera(
+        if not await self.coordinator.async_put_camera(
             self._cam_id,
             "motion",
             {"enabled": True, "motionAlarmConfiguration": sensitivity},
-        )
+        ):
+            raise_write_failed("Motion detection", self._cam_title)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
@@ -1528,11 +1535,12 @@ class BoschMotionEnabledSwitch(_BoschSwitchBase):
         sensitivity = (
             settings.get("motionAlarmConfiguration", "HIGH") if settings else "HIGH"
         )
-        await self.coordinator.async_put_camera(
+        if not await self.coordinator.async_put_camera(
             self._cam_id,
             "motion",
             {"enabled": False, "motionAlarmConfiguration": sensitivity},
-        )
+        ):
+            raise_write_failed("Motion detection", self._cam_title)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
 
 
@@ -1561,15 +1569,17 @@ class BoschRecordSoundSwitch(_BoschSwitchBase):
         return opts.get("recordSound", False)  # type: ignore[no-any-return]
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.async_put_camera(
+        if not await self.coordinator.async_put_camera(
             self._cam_id, "recording_options", {"recordSound": True}
-        )
+        ):
+            raise_write_failed("Record sound", self._cam_title)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.async_put_camera(
+        if not await self.coordinator.async_put_camera(
             self._cam_id, "recording_options", {"recordSound": False}
-        )
+        ):
+            raise_write_failed("Record sound", self._cam_title)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
 
 
@@ -1601,15 +1611,17 @@ class BoschAutoFollowSwitch(_BoschSwitchBase):
         return data.get("result", False)  # type: ignore[no-any-return]
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.async_put_camera(
+        if not await self.coordinator.async_put_camera(
             self._cam_id, "autofollow", {"result": True}
-        )
+        ):
+            raise_write_failed("Auto-follow", self._cam_title)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.async_put_camera(
+        if not await self.coordinator.async_put_camera(
             self._cam_id, "autofollow", {"result": False}
-        )
+        ):
+            raise_write_failed("Auto-follow", self._cam_title)
         self.hass.async_create_task(self.coordinator.async_request_refresh())
 
 
@@ -1685,6 +1697,8 @@ class BoschIntercomSwitch(_BoschSwitchBase, RestoreEntity):  # type: ignore[misc
                     self._cam_title,
                 )
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed("Intercom", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Enable intercom (two-way audio) with speaker level 50."""
@@ -1730,6 +1744,7 @@ class BoschSwitchEntityDescription(SwitchEntityDescription):  # type: ignore[mis
     extra_attributes_fn: Callable[[BoschSwitchEntity], dict[str, Any]] | None = None
     requires_admin: bool = False
     ldi_key: str | None = None
+    label: str = ""
 
 
 class BoschSwitchEntity(_BoschSwitchBase):
@@ -1811,6 +1826,7 @@ class BoschSwitchEntity(_BoschSwitchBase):
             description.cache_fn(self.coordinator),
             description.set_at_fn(self.coordinator),
             desired,
+            description.label,
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
@@ -1826,6 +1842,7 @@ PRIVACY_SOUND_DESCRIPTION = BoschSwitchEntityDescription(
     entity_category=EntityCategory.CONFIG,
     unique_id_suffix="privacy_sound",
     endpoint="privacy_sound_override",
+    label="Privacy sound",
     on_body=(("result", True),),
     off_body=(("result", False),),
     cache_fn=lambda c: c.privacy_sound_cache,
@@ -1840,6 +1857,7 @@ TIMESTAMP_DESCRIPTION = BoschSwitchEntityDescription(
     entity_registry_enabled_default=False,
     unique_id_suffix="timestamp",
     endpoint="timestamp",
+    label="Timestamp overlay",
     on_body=(("result", True),),
     off_body=(("result", False),),
     cache_fn=lambda c: c.timestamp_cache,
@@ -1852,6 +1870,7 @@ STATUS_LED_DESCRIPTION = BoschSwitchEntityDescription(
     entity_category=EntityCategory.CONFIG,
     unique_id_suffix="ledlights",
     endpoint="ledlights",
+    label="Status LED",
     on_body=(("state", "ON"),),
     off_body=(("state", "OFF"),),
     cache_fn=lambda c: c.ledlights_cache,
@@ -1864,6 +1883,7 @@ ALARM_SYSTEM_ARM_DESCRIPTION = BoschSwitchEntityDescription(
     translation_key="alarm_system_arm",
     unique_id_suffix="alarm_arm",
     endpoint="intrusionSystem/arming",
+    label="Alarm system arming",
     on_body=(("arm", True),),
     off_body=(("arm", False),),
     cache_fn=lambda c: c.arming_cache,
@@ -2001,10 +2021,10 @@ class BoschMotionLightSwitch(_BoschSwitchBase):
                         err.status,
                         self._cam_id[:8],
                     )
-                return
+                raise_write_failed("Motion light", self._cam_title)
             except Exception:
                 _LOGGER.exception("Motion light GET error for %s", self._cam_id[:8])
-                return
+                raise_write_failed("Motion light", self._cam_title)
         if not cache:
             # 200 with an empty body: no block to write back into.
             await skip_write_without_cloud_block(self, "Motion light")
@@ -2025,6 +2045,7 @@ class BoschMotionLightSwitch(_BoschSwitchBase):
             )
         else:
             _LOGGER.warning("Motion light PUT failed for %s", self._cam_id[:8])
+            raise_write_failed("Motion light", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_motion_light(True)
@@ -2107,7 +2128,7 @@ class BoschAmbientLightSwitch(_BoschSwitchBase):
                     err.status,
                     self._cam_id[:8],
                 )
-                return
+                raise_write_failed("Ambient light", self._cam_title)
             if not data:
                 # 200 with an empty body: no block to write back into.
                 await skip_write_without_cloud_block(self, "Ambient light")
@@ -2130,8 +2151,11 @@ class BoschAmbientLightSwitch(_BoschSwitchBase):
                 self._is_on = enabled
                 self.coordinator.ambient_lighting_cache[self._cam_id] = data
                 note_cloud_write(self.coordinator, self._cam_id, "lighting/ambient")
+        except HomeAssistantError:
+            raise
         except Exception:
             _LOGGER.exception("Ambient light error for %s", self._cam_id[:8])
+            raise_write_failed("Ambient light", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_ambient_light(True)
@@ -2210,8 +2234,14 @@ class BoschSoftLightFadingSwitch(_BoschSwitchBase):
         except BoschCameraError as err:
             if err.status is None:
                 _LOGGER.exception("Soft fading error for %s", self._cam_id[:8])
+            else:
+                _LOGGER.warning(
+                    "Soft fading HTTP %d for %s", err.status, self._cam_id[:8]
+                )
+            raise_write_failed("Soft light fading", self._cam_title)
         except Exception:
             _LOGGER.exception("Soft fading error for %s", self._cam_id[:8])
+            raise_write_failed("Soft light fading", self._cam_title)
         else:
             self.coordinator.global_lighting_cache[self._cam_id] = (
                 body if result.response is None else result.response
@@ -2297,6 +2327,8 @@ class BoschIntrusionDetectionSwitch(_BoschSwitchBase):
             # with the stale cloud value while propagation is still in flight.
             self.coordinator.intrusion_config_set_at[self._cam_id] = time.monotonic()
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed("Intrusion detection", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_intrusion(True)
@@ -2387,6 +2419,8 @@ class _BoschAudioDetectionSwitchBase(_BoschSwitchBase):
                 # value while the cloud write is still propagating.
                 self.coordinator.audio_detection_set_at[self._cam_id] = time.monotonic()
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed("Audio detection", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_detection(True)
@@ -2488,6 +2522,8 @@ class BoschNotificationTypeSwitch(_BoschSwitchBase):
         if success:
             self.coordinator.notifications_cache[self._cam_id] = current
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed("Notification type", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set_type(True)
@@ -2561,6 +2597,8 @@ class _BoschAlarmSettingsSwitchBase(_BoschSwitchBase):
         if success:
             self.coordinator.alarm_settings_cache[self._cam_id] = cfg
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed("Alarm settings", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
@@ -2727,6 +2765,8 @@ class BoschPanicAlarmSwitch(_BoschSwitchBase):
                 self._cam_title,
             )
         self.async_write_ha_state()
+        if not success:
+            raise_write_failed("Panic alarm", self._cam_title)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)

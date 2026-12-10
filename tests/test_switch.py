@@ -27,8 +27,10 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import aiohttp
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bosch_smart_camera import switch as switch_mod
+from custom_components.bosch_smart_camera.const import DOMAIN
 from custom_components.bosch_smart_camera.session_state import (
     CameraSessionState,
     get_or_create_session,
@@ -2826,7 +2828,10 @@ class TestAmbientLightCacheUpdate:
             f"{MODULE}.async_get_bosch_cloud_session",
             AsyncMock(return_value=session),
         ):
-            await sw._set_ambient_light(True)
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw._set_ambient_light(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         # Cache should remain empty (no update on failure)
         assert coord.ambient_lighting_cache.get(CAM_ID) is None
@@ -2862,7 +2867,10 @@ class TestAmbientLightCacheUpdate:
             ),
             caplog.at_level("WARNING"),
         ):
-            await sw._set_ambient_light(True)
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw._set_ambient_light(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         assert any(
             "Ambient light" in r.message and "failed on all paths" in r.message
@@ -2890,7 +2898,10 @@ class TestAmbientLightCacheUpdate:
             ),
             caplog.at_level("WARNING"),
         ):
-            await sw._set_ambient_light(True)
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw._set_ambient_light(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         session.request.assert_not_called()
         assert any("Ambient light GET HTTP 442" in r.message for r in caplog.records), (
@@ -2926,7 +2937,10 @@ class TestAmbientLightCacheUpdate:
             f"{switch_mod.__name__}.async_get_bosch_cloud_session",
             new=AsyncMock(return_value=session),
         ):
-            await sw._set_ambient_light(True)
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw._set_ambient_light(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         # PUT must not have been called (returned early after GET 500)
         assert session.request.call_count == 0 if hasattr(session, "put") else True
 
@@ -2945,9 +2959,12 @@ class TestAmbientLightCacheUpdate:
             f"{switch_mod.__name__}.async_get_bosch_cloud_session",
             new=AsyncMock(return_value=session),
         ):
-            # Must not raise — exception is swallowed by `except Exception`
-            await sw._set_ambient_light(True)
-        sw.async_write_ha_state.assert_called_once()
+            # Exception is converted into a HomeAssistantError (state unchanged)
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw._set_ambient_light(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
+        sw.async_write_ha_state.assert_not_called()
 
 
 class TestIntercomRestoreEntity:
@@ -3417,7 +3434,10 @@ class TestMotionLightGetHttpError:
             f"{MODULE}.async_get_bosch_cloud_session",
             new=AsyncMock(return_value=session),
         ):
-            await sw.async_turn_on()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_on()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         (
             coord.async_put_camera.assert_not_awaited(),
@@ -3441,7 +3461,10 @@ class TestMotionLightGetHttpError:
             f"{MODULE}.async_get_bosch_cloud_session",
             new=AsyncMock(return_value=session),
         ):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_off()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         coord.async_put_camera.assert_not_awaited()
 
@@ -3472,7 +3495,10 @@ class TestMotionLightGetRaises:
             new=AsyncMock(return_value=session),
         ):
             # Must not raise even though session.get raises
-            await sw.async_turn_on()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_on()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         (
             coord.async_put_camera.assert_not_awaited(),
@@ -3500,7 +3526,10 @@ class TestMotionLightGetRaises:
             f"{MODULE}.async_get_bosch_cloud_session",
             new=AsyncMock(return_value=session),
         ):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_off()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         coord.async_put_camera.assert_not_awaited()
         assert sw._is_on is None
@@ -4075,7 +4104,10 @@ class TestCameraLightSwitchWarnsOnFailure:
     async def test_turn_on_failure_warns(self, caplog: pytest.LogCaptureFixture):
         sw = BoschCameraLightSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_on()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_on()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Camera light toggle for Terrasse (ON) failed on all paths" in r.message
             for r in caplog.records
@@ -4084,7 +4116,10 @@ class TestCameraLightSwitchWarnsOnFailure:
     async def test_turn_off_failure_warns(self, caplog: pytest.LogCaptureFixture):
         sw = BoschCameraLightSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_off()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Camera light toggle for Terrasse (OFF) failed on all paths" in r.message
             for r in caplog.records
@@ -4108,7 +4143,10 @@ class TestFrontLightSwitchWarnsOnFailure:
 
         sw = BoschFrontLightSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_on()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_on()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Front light toggle for Terrasse (ON) failed on all paths" in r.message
             for r in caplog.records
@@ -4119,7 +4157,10 @@ class TestFrontLightSwitchWarnsOnFailure:
 
         sw = BoschFrontLightSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_off()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Front light toggle for Terrasse (OFF) failed on all paths" in r.message
             for r in caplog.records
@@ -4131,7 +4172,10 @@ class TestWallwasherSwitchWarnsOnFailure:
     async def test_turn_on_failure_warns(self, caplog: pytest.LogCaptureFixture):
         sw = BoschWallwasherSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_on()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_on()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Wallwasher toggle for Terrasse (ON) failed on all paths" in r.message
             for r in caplog.records
@@ -4140,7 +4184,10 @@ class TestWallwasherSwitchWarnsOnFailure:
     async def test_turn_off_failure_warns(self, caplog: pytest.LogCaptureFixture):
         sw = BoschWallwasherSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_off()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Wallwasher toggle for Terrasse (OFF) failed on all paths" in r.message
             for r in caplog.records
@@ -4152,7 +4199,10 @@ class TestNotificationsSwitchWarnsOnFailure:
     async def test_turn_on_failure_warns(self, caplog: pytest.LogCaptureFixture):
         sw = BoschNotificationsSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_on()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_on()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Notifications toggle for Terrasse (ON) failed on all paths" in r.message
             for r in caplog.records
@@ -4161,7 +4211,10 @@ class TestNotificationsSwitchWarnsOnFailure:
     async def test_turn_off_failure_warns(self, caplog: pytest.LogCaptureFixture):
         sw = BoschNotificationsSwitch(_coord_writefail(), CAM_ID, _entry_writefail())
         with caplog.at_level(logging.WARNING):
-            await sw.async_turn_off()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw.async_turn_off()
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
         assert any(
             "Notifications toggle for Terrasse (OFF) failed on all paths" in r.message
             for r in caplog.records
@@ -4352,7 +4405,10 @@ async def test_failed_put_does_not_set_write_lock(
     entity = BoschIntrusionDetectionSwitch(coord, CAM_ID_GEN2, stub_entry_gen2)
     entity.async_write_ha_state = MagicMock()
 
-    await entity.async_turn_on()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await entity.async_turn_on()
+    assert write_exc.value.translation_key == "write_failed"
+    assert write_exc.value.translation_domain == DOMAIN
 
     assert coord.intrusion_config_cache[CAM_ID_GEN2]["enabled"] is False, (
         "cache must stay unchanged on PUT failure"
@@ -4571,7 +4627,10 @@ class TestArmingSwitchRecordsTimestamp:
         sw = BoschAlarmSystemArmSwitch(coord, CAM_ID, entry)
         sw.async_write_ha_state = lambda: None
         _bind_admin_context(sw)
-        await sw.async_turn_on()
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await sw.async_turn_on()
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert CAM_ID not in coord.arming_cache
         assert CAM_ID not in coord.arming_set_at
 
@@ -4798,7 +4857,10 @@ async def test_failed_put_does_not_set_cache_panic(
     entity.async_write_ha_state = MagicMock()
     _bind_admin_context(entity)
 
-    await entity.async_turn_on()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await entity.async_turn_on()
+    assert write_exc.value.translation_key == "write_failed"
+    assert write_exc.value.translation_domain == DOMAIN
 
     assert (
         coord.panic_alarm_cache.get(CAM_ID_GEN2) is None
@@ -5616,7 +5678,10 @@ class TestSwitchLogsOnTotalFailure:
         switch = BoschPrivacyModeSwitch(coord, CAM_ID, entry)
 
         with caplog.at_level(logging.WARNING):
-            await switch._apply_privacy(True)
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await switch._apply_privacy(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
 
         coord.async_cloud_set_privacy_mode.assert_awaited_once_with(CAM_ID, True)
         assert any("failed on all paths" in record.message for record in caplog.records)
@@ -5996,7 +6061,10 @@ async def test_intercom_turn_on_success():
 async def test_intercom_turn_on_put_failure():
     sw = _make_intercom_switch()
     sw.coordinator.async_put_camera = AsyncMock(return_value=False)
-    await sw.async_turn_on()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await sw.async_turn_on()
+    assert write_exc.value.translation_key == "write_failed"
+    assert write_exc.value.translation_domain == DOMAIN
     assert sw._is_on is False  # not set to True on failure
 
 
@@ -6016,7 +6084,10 @@ async def test_intercom_turn_off_put_failure():
     sw = _make_intercom_switch()
     sw._is_on = True
     sw.coordinator.async_put_camera = AsyncMock(return_value=False)
-    await sw.async_turn_off()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await sw.async_turn_off()
+    assert write_exc.value.translation_key == "write_failed"
+    assert write_exc.value.translation_domain == DOMAIN
     # _is_on unchanged when the PUT fails
     assert sw._is_on is True
 
@@ -6079,7 +6150,10 @@ async def test_privacy_sound_turn_on_success():
 async def test_privacy_sound_turn_on_failure():
     sw = _make_privacy_sound_switch()
     sw.coordinator.async_put_camera = AsyncMock(return_value=False)
-    await sw.async_turn_on()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await sw.async_turn_on()
+    assert write_exc.value.translation_key == "write_failed"
+    assert write_exc.value.translation_domain == DOMAIN
     # Cache should not be updated on failure
     assert CAM_ID not in sw.coordinator.privacy_sound_cache
 
@@ -6818,7 +6892,10 @@ class TestPrivacySoundSwitchActions:
         stub_coord_round9.async_put_camera = AsyncMock(return_value=False)
         entity = BoschPrivacySoundSwitch(stub_coord_round9, CAM_ID, stub_entry_round9)
         entity.async_write_ha_state = MagicMock()
-        await entity.async_turn_off()  # attempt to turn off
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await entity.async_turn_off()  # attempt to turn off
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert stub_coord_round9.privacy_sound_cache[CAM_ID] is True, (
             "Cache must stay True when PUT fails"
         )
@@ -6874,7 +6951,10 @@ class TestTimestampSwitchActions:
         stub_coord_round9.async_put_camera = AsyncMock(return_value=False)
         entity = BoschTimestampSwitch(stub_coord_round9, CAM_ID, stub_entry_round9)
         entity.async_write_ha_state = MagicMock()
-        await entity.async_turn_off()  # attempt OFF, but PUT fails
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await entity.async_turn_off()  # attempt OFF, but PUT fails
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert stub_coord_round9.timestamp_cache[CAM_ID] is True, (
             "Cache must stay True when the timestamp PUT fails"
         )
@@ -6893,7 +6973,10 @@ class TestTimestampSwitchActions:
         stub_coord_round9.async_put_camera = AsyncMock(return_value=False)
         entity = BoschTimestampSwitch(stub_coord_round9, CAM_ID, stub_entry_round9)
         entity.async_write_ha_state = MagicMock()
-        await entity.async_turn_on()  # attempt ON, but PUT fails
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await entity.async_turn_on()  # attempt ON, but PUT fails
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert stub_coord_round9.timestamp_cache[CAM_ID] is False, (
             "Cache must stay False when the timestamp PUT fails"
         )
@@ -6933,7 +7016,10 @@ class TestStatusLedSwitchActionsRound9:
         stub_coord_round9.async_put_camera = AsyncMock(return_value=False)
         entity = BoschStatusLedSwitch(stub_coord_round9, CAM_ID, stub_entry_round9)
         entity.async_write_ha_state = MagicMock()
-        await entity.async_turn_off()  # attempt OFF, but PUT fails
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await entity.async_turn_off()  # attempt OFF, but PUT fails
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert stub_coord_round9.ledlights_cache[CAM_ID] is True, (
             "Cache must stay True when the ledlights PUT fails"
         )
@@ -6952,7 +7038,10 @@ class TestStatusLedSwitchActionsRound9:
         stub_coord_round9.async_put_camera = AsyncMock(return_value=False)
         entity = BoschStatusLedSwitch(stub_coord_round9, CAM_ID, stub_entry_round9)
         entity.async_write_ha_state = MagicMock()
-        await entity.async_turn_on()  # attempt ON, but PUT fails
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await entity.async_turn_on()  # attempt ON, but PUT fails
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert stub_coord_round9.ledlights_cache[CAM_ID] is False, (
             "Cache must stay False when the ledlights PUT fails"
         )
@@ -8650,7 +8739,10 @@ class TestIntercomSwitch:
         stub_coord_sprintma.async_put_camera = AsyncMock(return_value=False)
         sw = BoschIntercomSwitch(stub_coord_sprintma, CAM_ID, stub_entry_sprintma)
         _bind_hass(sw)
-        await sw.async_turn_on()  # must not raise
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await sw.async_turn_on()  # must not raise
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert sw._is_on is False
         sw.async_write_ha_state.assert_called_once()
 
@@ -8665,7 +8757,10 @@ class TestIntercomSwitch:
         sw = BoschIntercomSwitch(stub_coord_sprintma, CAM_ID, stub_entry_sprintma)
         sw._is_on = True
         _bind_hass(sw)
-        await sw.async_turn_off()  # must not raise
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await sw.async_turn_off()  # must not raise
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         assert sw._is_on is True  # unchanged — the write failed
         sw.async_write_ha_state.assert_called_once()
 
@@ -8863,7 +8958,10 @@ class TestMotionLightSwitch:
         sw = BoschMotionLightSwitch(stub_coord_sprintma, CAM_ID, stub_entry_sprintma)
         sw.async_write_ha_state = MagicMock()
         _bind_hass(sw)
-        await sw.async_turn_on()
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await sw.async_turn_on()
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
         # _is_on must remain None (not updated on failure)
         assert sw._is_on is None
 
@@ -9214,8 +9312,11 @@ class TestSoftLightFadingSwitch:
             "custom_components.bosch_smart_camera.switch.async_get_bosch_cloud_session",
             new=AsyncMock(return_value=mock_session),
         ):
-            await sw._put_global_lighting(True)
-        sw.async_write_ha_state.assert_called_once()
+            with pytest.raises(HomeAssistantError) as write_exc:
+                await sw._put_global_lighting(True)
+            assert write_exc.value.translation_key == "write_failed"
+            assert write_exc.value.translation_domain == DOMAIN
+        sw.async_write_ha_state.assert_not_called()
 
 
 # ── BoschIntrusionDetectionSwitch privacy guard ───────────────────────────────
@@ -9994,7 +10095,10 @@ class TestPanicAlarmPrivacyGuardAndFailedPut:
         coord.async_put_camera = AsyncMock(return_value=False)
         entity = self._make_switch(coord)
 
-        await entity._set(True)
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await entity._set(True)
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
 
         coord.async_put_camera.assert_called_once()
         assert coord.panic_alarm_cache.get(CAM_ID) is not True
@@ -10474,7 +10578,10 @@ async def _run_lib_switch(sw, method, session, *args):
         f"{switch_mod.__name__}.async_get_bosch_cloud_session",
         new=AsyncMock(return_value=session),
     ):
-        await getattr(sw, method)(*args)
+        with pytest.raises(HomeAssistantError) as write_exc:
+            await getattr(sw, method)(*args)
+        assert write_exc.value.translation_key == "write_failed"
+        assert write_exc.value.translation_domain == DOMAIN
 
 
 @pytest.mark.asyncio
@@ -10581,3 +10688,94 @@ def test_notif_type_switch_name_comes_from_translation_key(ntype, tkey):
         ).read_text(encoding="utf-8")
     )
     assert tkey in strings["entity"]["switch"]
+
+
+# ── Failed writes raise HomeAssistantError(write_failed) ─────────────────
+
+
+def _assert_write_failed(exc: pytest.ExceptionInfo[HomeAssistantError]) -> None:
+    assert exc.value.translation_domain == DOMAIN
+    assert exc.value.translation_key == "write_failed"
+    assert set(exc.value.translation_placeholders or {}) == {"feature", "camera"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("cls_name", "turn_on"),
+    [
+        ("BoschMotionEnabledSwitch", True),
+        ("BoschMotionEnabledSwitch", False),
+        ("BoschRecordSoundSwitch", True),
+        ("BoschRecordSoundSwitch", False),
+        ("BoschAutoFollowSwitch", True),
+        ("BoschAutoFollowSwitch", False),
+    ],
+)
+async def test_cloud_put_failure_raises_write_failed(
+    stub_coord_turnonoff: SimpleNamespace,
+    stub_entry: SimpleNamespace,
+    cls_name: str,
+    turn_on: bool,
+) -> None:
+    """A rejected PUT raises instead of silently reverting the toggle."""
+    stub_coord_turnonoff.async_put_camera = AsyncMock(return_value=False)
+    stub_coord_turnonoff.motion_settings = lambda cid: {}
+    sw = getattr(switch_mod, cls_name)(stub_coord_turnonoff, CAM_ID, stub_entry)
+    _bind_hass_turnonoff(sw)
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await (sw.async_turn_on() if turn_on else sw.async_turn_off())
+    _assert_write_failed(write_exc)
+    sw.hass.async_create_task.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_audio_detection_put_failure_raises_write_failed() -> None:
+    coord = _coord_audio({"detectGlassBreak": False, "detectFireAlarm": False})
+    coord.async_put_camera = AsyncMock(return_value=False)
+    sw = _make(GLASS, coord)
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await sw.async_turn_on()
+    _assert_write_failed(write_exc)
+
+
+@pytest.mark.asyncio
+async def test_notification_type_put_failure_raises_write_failed(
+    coord: SimpleNamespace, entry: SimpleNamespace
+) -> None:
+    coord.notifications_cache[CAM_ID] = {"audio": False, "movement": True}
+    coord.async_put_camera = AsyncMock(return_value=False)
+    sw = switch_mod.BoschNotificationTypeSwitch(coord, CAM_ID, entry, "audio")
+    sw.async_write_ha_state = MagicMock()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await sw.async_turn_on()
+    _assert_write_failed(write_exc)
+    assert coord.notifications_cache[CAM_ID]["audio"] is False
+
+
+@pytest.mark.asyncio
+async def test_alarm_settings_put_failure_raises_write_failed(
+    coord: SimpleNamespace, entry: SimpleNamespace
+) -> None:
+    coord.alarm_settings_cache[CAM_ID] = {"preAlarmMode": "OFF", "alarmMode": "ON"}
+    coord.async_put_camera = AsyncMock(return_value=False)
+    sw = switch_mod.BoschPreAlarmSwitch(coord, CAM_ID, entry)
+    sw.async_write_ha_state = MagicMock()
+    with pytest.raises(HomeAssistantError) as write_exc:
+        await sw.async_turn_on()
+    _assert_write_failed(write_exc)
+    assert coord.alarm_settings_cache[CAM_ID]["preAlarmMode"] == "OFF"
+
+
+def test_toggle_descriptions_have_readable_labels() -> None:
+    """Generic toggle errors must not expose raw endpoint names."""
+    from custom_components.bosch_smart_camera import switch as sw
+
+    for desc in (
+        sw.PRIVACY_SOUND_DESCRIPTION,
+        sw.TIMESTAMP_DESCRIPTION,
+        sw.STATUS_LED_DESCRIPTION,
+        sw.ALARM_SYSTEM_ARM_DESCRIPTION,
+    ):
+        assert desc.label
+        assert "/" not in desc.label
+        assert "_" not in desc.label

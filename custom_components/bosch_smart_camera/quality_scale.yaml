@@ -38,7 +38,15 @@ rules:
   unique-config-entry: done
 
   # Silver
-  action-exceptions: done
+  action-exceptions:
+    status: done
+    comment: >-
+      Entity writes (switch/number/select/light/text/button) and the
+      send_event_webhook service raise HomeAssistantError with a translation
+      key (write_failed / webhook_send_failed, guards.raise_write_failed)
+      when no path accepted the change. Deliberate no-ops (privacy-mode
+      guards, missing cloud block, camera cooldown, deferred privacy writes
+      that run in a background task) log instead of raising.
   config-entry-unloading: done
   docs-configuration-parameters: done
   docs-installation-parameters: done

@@ -47,6 +47,19 @@ CAM_ID_GEN2_OUTDOOR = CAM_ID
 CAM_ID_GEN2_INDOOR = "22222222-2222-2222-2222-222222222222"
 CAM_ID_GEN1 = "44444444-0000-0000-0000-000000000001"
 
+
+async def _set_expect_write_failed(entity, value) -> None:
+    """Call set_value and assert it raises the translated write_failed error."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.bosch_smart_camera.const import DOMAIN
+
+    with pytest.raises(HomeAssistantError) as exc:
+        await entity.async_set_native_value(value)
+    assert exc.value.translation_key == "write_failed"
+    assert exc.value.translation_domain == DOMAIN
+
+
 _INTRUSION_CFG = {
     "enabled": True,
     "detectionMode": "ALL_MOTIONS",
@@ -187,6 +200,33 @@ class TestPanNumber:
         n = BoschPanNumber(stub_coord, CAM_ID, stub_entry, pan_limit=120)
         await n.async_set_native_value(50)
         stub_coord.async_cloud_set_pan.assert_called_once_with(CAM_ID, 50)
+
+    @pytest.mark.asyncio
+    async def test_set_value_failure_raises(
+        self, stub_coord: SimpleNamespace, stub_entry: SimpleNamespace
+    ):
+        """action-exceptions: a rejected pan write raises write_failed."""
+        from custom_components.bosch_smart_camera.number import BoschPanNumber
+
+        stub_coord.async_cloud_set_pan = AsyncMock(return_value=False)
+        n = BoschPanNumber(stub_coord, CAM_ID, stub_entry, pan_limit=120)
+        await _set_expect_write_failed(n, 50)
+
+    @pytest.mark.asyncio
+    async def test_set_value_failure_in_privacy_mode_names_privacy(
+        self, stub_coord: SimpleNamespace, stub_entry: SimpleNamespace
+    ):
+        """Pan blocked by privacy mode raises the specific translated error."""
+        from homeassistant.exceptions import HomeAssistantError
+
+        from custom_components.bosch_smart_camera.number import BoschPanNumber
+
+        stub_coord.async_cloud_set_pan = AsyncMock(return_value=False)
+        stub_coord.shc_state_cache = {CAM_ID: {"privacy_mode": True}}
+        n = BoschPanNumber(stub_coord, CAM_ID, stub_entry, pan_limit=120)
+        with pytest.raises(HomeAssistantError) as ei:
+            await n.async_set_native_value(50)
+        assert ei.value.translation_key == "privacy_blocks_write"
 
     def test_device_info(self):
         """`device_info` returns a dict wired to model/firmware (bypass __init__)."""
@@ -693,7 +733,7 @@ class TestBoschSpeakerLevelNumber:
             audio_cache={CAM_ID_GEN2_OUTDOOR: dict(audio)},
             put_return=False,
         )
-        await ent.async_set_native_value(20.0)
+        await _set_expect_write_failed(ent, 20.0)
         # Cache must stay at original value
         assert coord.audio_cache[CAM_ID_GEN2_OUTDOOR]["speakerLevel"] == 75
 
@@ -912,7 +952,7 @@ class TestBoschMicrophoneLevelNumber:
             audio_cache={CAM_ID: {"microphoneLevel": 30}},
         )
         e = _make_entity_guards(BoschMicrophoneLevelNumber, coord)
-        await e.async_set_native_value(80.0)
+        await _set_expect_write_failed(e, 80.0)
         assert coord.audio_cache[CAM_ID]["microphoneLevel"] == 30, (
             "mic-level cache must keep its prior value when the PUT fails"
         )
@@ -1119,7 +1159,7 @@ class TestBoschIntrusionSensitivityNumber:
         original_sensitivity = coord.intrusion_config_cache[CAM_ID_GEN2_OUTDOOR][
             "sensitivity"
         ]
-        await ent.async_set_native_value(7.0)
+        await _set_expect_write_failed(ent, 7.0)
         assert (
             coord.intrusion_config_cache[CAM_ID_GEN2_OUTDOOR]["sensitivity"]
             == original_sensitivity
@@ -1128,7 +1168,7 @@ class TestBoschIntrusionSensitivityNumber:
     @pytest.mark.asyncio
     async def test_no_write_lock_on_failure(self):
         ent, coord = self._make(put_return=False)
-        await ent.async_set_native_value(7.0)
+        await _set_expect_write_failed(ent, 7.0)
         assert CAM_ID_GEN2_OUTDOOR not in coord.intrusion_config_set_at
 
     @pytest.mark.asyncio
@@ -1382,7 +1422,7 @@ class TestBoschIntrusionDistanceNumber:
         original_distance = coord.intrusion_config_cache[CAM_ID_GEN2_OUTDOOR][
             "distance"
         ]
-        await ent.async_set_native_value(2.0)
+        await _set_expect_write_failed(ent, 2.0)
         assert (
             coord.intrusion_config_cache[CAM_ID_GEN2_OUTDOOR]["distance"]
             == original_distance
@@ -1391,7 +1431,7 @@ class TestBoschIntrusionDistanceNumber:
     @pytest.mark.asyncio
     async def test_no_write_lock_on_failure(self):
         ent, coord = self._make(put_return=False)
-        await ent.async_set_native_value(2.0)
+        await _set_expect_write_failed(ent, 2.0)
         assert CAM_ID_GEN2_OUTDOOR not in coord.intrusion_config_set_at
 
     @pytest.mark.asyncio
@@ -1998,7 +2038,7 @@ class TestLensElevationNumber:
 
         coord = _stub_coord_guards(async_put_camera=AsyncMock(return_value=False))
         e = _make_entity_guards(BoschLensElevationNumber, coord)
-        await e.async_set_native_value(12.0)
+        await _set_expect_write_failed(e, 12.0)
         assert CAM_ID not in coord.lens_elevation_cache, (
             "lens_elevation cache must stay empty when the PUT fails"
         )
@@ -2151,7 +2191,7 @@ class TestWhiteBalanceNumber:
             lighting_switch_cache={CAM_ID: {"frontLightSettings": {"brightness": 40}}}
         )
         sw.coordinator.async_put_camera = AsyncMock(return_value=False)
-        await sw.async_set_native_value(0.5)
+        await _set_expect_write_failed(sw, 0.5)
         assert sw._wb_value is None
         sw.async_write_ha_state.assert_called()
 
@@ -2354,7 +2394,7 @@ class TestTopLedBrightnessNumber:
     async def test_set_non_200_leaves_brightness_unchanged(self):
         sw = _make_top_led_r2()
         sw.coordinator.async_put_camera = AsyncMock(return_value=False)
-        await sw.async_set_native_value(70.0)
+        await _set_expect_write_failed(sw, 70.0)
         assert sw._brightness is None  # not updated on failed write
 
     def test_available_follows_coord_and_cache(self):
@@ -2434,7 +2474,7 @@ class TestBottomLedBrightnessNumber:
         e._brightness = 33.0
 
         # Must not raise
-        await e.async_set_native_value(80)
+        await _set_expect_write_failed(e, 80)
 
         # Failed write → no optimistic update
         assert e._brightness == 33.0
@@ -2860,7 +2900,7 @@ class TestFrontLightIntensityNumberWarnsOnFailure:
             _coord_light_write_failure(), CAM_ID, entry
         )
         with caplog.at_level("WARNING"):
-            await num.async_set_native_value(75.0)
+            await _set_expect_write_failed(num, 75.0)
         assert any("failed on all paths" in r.message for r in caplog.records)
 
     async def test_set_value_success_is_silent(self, caplog: pytest.LogCaptureFixture):
@@ -2959,24 +2999,24 @@ class TestWhiteBalanceSingleLockBlock:
         coord, e = self._entity()
         coord.async_put_camera = AsyncMock(side_effect=[True, False])
         with caplog.at_level("WARNING"):
-            await e.async_set_native_value(0.0)
+            await e.async_set_native_value(0.0)  # follow-up failure: no raise
         assert "Front light enable failed" in caplog.text
 
     @pytest.mark.asyncio
-    async def test_enable_put_failure_does_not_stamp_write_lock(self):
-        """Group still disabled → no optimistic state / write lock; the next
-        poll must be free to correct it."""
+    async def test_enable_put_failure_keeps_main_write_state(self):
+        """Follow-up /front enable failed after the main write succeeded: keep
+        the written value (write lock stamped), no error."""
         coord, e = self._entity()
         coord.light_set_at = {}
         coord.async_put_camera = AsyncMock(side_effect=[True, False])
         await e.async_set_native_value(0.0)
-        assert CAM_ID not in coord.light_set_at
+        assert CAM_ID in coord.light_set_at
 
     @pytest.mark.asyncio
     async def test_failed_main_put_skips_enable(self):
         coord, e = self._entity()
         coord.async_put_camera = AsyncMock(return_value=False)
-        await e.async_set_native_value(0.0)
+        await _set_expect_write_failed(e, 0.0)
         assert coord.async_put_camera.await_count == 1
 
     @pytest.mark.asyncio
@@ -3030,3 +3070,48 @@ async def test_motion_light_sensitivity_write_converts_back(
 def test_motion_light_sensitivity_none_when_the_cloud_block_has_no_value() -> None:
     sw = _make_motion_light_sens_r2({CAM_ID: {"duration": 30}})
     assert sw.native_value is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("cls_name", "cache_attr", "cache_val"),
+    [
+        (
+            "BoschMotionLightSensitivityNumber",
+            "motion_light_cache",
+            {"motionLightSensitivity": 3},
+        ),
+        (
+            "BoschDarknessThresholdNumber",
+            "global_lighting_cache",
+            {"softLightFading": True},
+        ),
+        ("BoschAlarmDelayNumber", "alarm_settings_cache", {"alarmDelay": 60}),
+    ],
+)
+async def test_cached_put_failure_raises_write_failed_and_keeps_cache(
+    cls_name: str, cache_attr: str, cache_val: dict
+) -> None:
+    """action-exceptions: a rejected PUT raises write_failed, cache untouched."""
+    from custom_components.bosch_smart_camera import number
+
+    coord = _stub_coord_guards(
+        async_put_camera=AsyncMock(return_value=False),
+        **{cache_attr: {CAM_ID: dict(cache_val)}},
+    )
+    e = _make_entity_guards(getattr(number, cls_name), coord)
+    await _set_expect_write_failed(e, 5.0)
+    assert getattr(coord, cache_attr)[CAM_ID] == cache_val
+    e.async_write_ha_state.assert_called()
+
+
+@pytest.mark.asyncio
+async def test_power_led_put_failure_raises_write_failed() -> None:
+    from custom_components.bosch_smart_camera.number import (
+        BoschPowerLedBrightnessNumber,
+    )
+
+    coord = _stub_coord_guards(async_put_camera=AsyncMock(return_value=False))
+    e = _make_entity_guards(BoschPowerLedBrightnessNumber, coord)
+    await _set_expect_write_failed(e, 2)
+    assert CAM_ID not in coord.icon_led_brightness_cache

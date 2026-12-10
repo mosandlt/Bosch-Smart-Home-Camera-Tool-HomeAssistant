@@ -20,10 +20,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bosch_smart_camera.const import (
     CONF_ENABLE_PTZ_CONTROLS,
     DEFAULT_OPTIONS,
+    DOMAIN,
 )
 
 CAM_ID = "11111111-1111-1111-1111-111111111111"
@@ -1657,7 +1659,10 @@ class TestMotionSensitivitySelectWrite:
                 AsyncMock(return_value=False),
             ),
         ):
-            await sel.async_select_option("medium_high")
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await sel.async_select_option("medium_high")
+            assert exc_info.value.translation_key == "write_failed"
+            assert exc_info.value.translation_domain == DOMAIN
         sel.async_write_ha_state.assert_called_once()
 
     @pytest.mark.asyncio
@@ -1836,7 +1841,10 @@ class TestDetectionModeSelect:
             "custom_components.bosch_smart_camera.select._warn_if_privacy_on",
             AsyncMock(return_value=False),
         ):
-            await sel.async_select_option("only_humans")
+            with pytest.raises(HomeAssistantError) as exc_info:
+                await sel.async_select_option("only_humans")
+            assert exc_info.value.translation_key == "write_failed"
+            assert exc_info.value.translation_domain == DOMAIN
         sel.async_write_ha_state.assert_called_once()
 
     @pytest.mark.asyncio
@@ -2109,7 +2117,10 @@ class TestSelectOption:
         stub_coord_pan.pan_cache[PAN_CAM_ID] = 0  # parked at home
         sel = _make_sel(stub_coord_pan, stub_entry)
         sel.async_write_ha_state = MagicMock()  # type: ignore[method-assign]
-        await sel.async_select_option("right")  # type: ignore[attr-defined]
+        with pytest.raises(HomeAssistantError) as exc_info:
+            await sel.async_select_option("right")  # type: ignore[attr-defined]
+        assert exc_info.value.translation_key == "write_failed"
+        assert exc_info.value.translation_domain == DOMAIN
         stub_coord_pan.async_cloud_set_pan.assert_called_once_with(PAN_CAM_ID, 60)
         # Cache must remain at 0 (unchanged) — no optimistic update on failure
         assert stub_coord_pan.pan_cache[PAN_CAM_ID] == 0

@@ -1097,6 +1097,15 @@
     },
     "camera_list_authorization_failed": {
       "message": "Bosch heeft de camera-API geweigerd met 'sh:authorization.failed' ({detail}) — dit is een account-/rechtenprobleem aan de kant van Bosch, geen inlogprobleem. Opnieuw verifiëren lost het niet op. Open de officiële Bosch Smart Camera-app en voltooi elk registratie- of gebruiksvoorwaardenscherm dat bij de volgende aanmelding verschijnt — deze integratie logt alleen in en voert die aparte cameraaccountregistratie niet uit. Verschijnt er geen scherm, neem dan contact op met Bosch-support."
+    },
+    "write_failed": {
+      "message": "{camera}: {feature} kon niet worden gewijzigd — de camera of de Bosch-cloud accepteerde de wijziging niet"
+    },
+    "privacy_blocks_write": {
+      "message": "{camera}: {feature} kan niet worden gewijzigd terwijl de privacymodus aan staat — schakel eerst de privacymodus uit"
+    },
+    "webhook_send_failed": {
+      "message": "Gebeurtenis-webhook kon niet worden verzonden: {reason}"
     }
   },
   "issues": {

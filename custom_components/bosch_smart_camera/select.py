@@ -29,6 +29,8 @@ from .dynamic_devices import register_dynamic_camera_listener
 from .guards import (
     _is_gen2_indoor,
     _warn_if_privacy_on,
+    raise_write_failed,
+    raise_write_failed_privacy_aware,
     skip_write_without_cloud_block,
 )
 from .ldi_local import ldi_serviceable, merge_local_into_cfg
@@ -526,6 +528,8 @@ class BoschMotionSensitivitySelect(CoordinatorEntity, SelectEntity):  # type: ig
             )
         else:
             _LOGGER.warning("Failed to set motion sensitivity for %s", self._cam_id)
+            self.async_write_ha_state()
+            raise_write_failed("Motion Sensitivity", self._cam_title)
         self.async_write_ha_state()
 
 
@@ -828,6 +832,8 @@ class BoschDetectionModeSelect(CoordinatorEntity, SelectEntity):  # type: ignore
             )
         else:
             _LOGGER.warning("Failed to set detection mode for %s", self._cam_id[:8])
+            self.async_write_ha_state()
+            raise_write_failed("Detection Mode", self._cam_title)
         self.async_write_ha_state()
 
 
@@ -926,5 +932,9 @@ class BoschPanPresetSelect(CoordinatorEntity, SelectEntity):  # type: ignore[mis
         else:
             _LOGGER.warning(
                 "Failed to apply pan preset %s for %s", option, self._cam_id[:8]
+            )
+            self.async_write_ha_state()
+            raise_write_failed_privacy_aware(
+                self.coordinator, self._cam_id, "Pan Preset", self._cam_title
             )
         self.async_write_ha_state()

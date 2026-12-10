@@ -3053,7 +3053,8 @@ class TestSetLightComponentGen2:
 
     @pytest.mark.asyncio
     async def test_failed_final_put_logged(self, caplog):
-        """Step-2 (/front or /topdown) rejected → warning, result False."""
+        """Follow-up /front enable rejected after the intensity PUT succeeded →
+        warning only, the written intensity is kept (result True)."""
         coord = _stub_coord_light(gen2=True)
         from custom_components.bosch_smart_camera import shc
 
@@ -3073,7 +3074,7 @@ class TestSetLightComponentGen2:
             ok = await shc.async_cloud_set_light_component(
                 coord, CAM_ID, "intensity", 60
             )
-        assert ok is False
+        assert ok is True
         assert "HTTP 500" in caplog.text
 
     def test_front_restore_brightness_defaults_to_100(self):
