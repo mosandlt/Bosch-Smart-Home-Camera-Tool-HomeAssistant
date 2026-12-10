@@ -2364,7 +2364,7 @@ class TestCloudSetNotifications:
         coord = _stub_coord_setters()
         captured_body = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured_body.update(json)
             return _mock_response(204)
 
@@ -2389,7 +2389,7 @@ class TestCloudSetNotifications:
         coord = _stub_coord_setters()
         captured = {}
 
-        def _capture(url, json=None, headers=None):
+        def _capture(url, json=None, headers=None, **_kw):
             captured.update(json)
             return _mock_response(204)
 
@@ -2541,7 +2541,7 @@ class TestSetLightComponentGen1:
 
         captured_body = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured_body["url"] = url
             captured_body["body"] = json
             return _mock_response(204)
@@ -2608,7 +2608,7 @@ class TestSetLightComponentGen1:
 
         captured = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured["body"] = json
             return _mock_response(204)
 
@@ -2640,7 +2640,7 @@ class TestSetLightComponentGen1:
 
         captured = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured["url"] = url
             captured["body"] = json
             return _mock_response(204)
@@ -2668,7 +2668,7 @@ class TestSetLightComponentGen1:
 
         captured = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured["body"] = json
             return _mock_response(204)
 
@@ -2758,7 +2758,7 @@ class TestSetLightComponentGen2:
 
         captured_urls = []
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured_urls.append((url, json))
             return _mock_response(204)
 
@@ -2784,7 +2784,7 @@ class TestSetLightComponentGen2:
 
         captured = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             if url.endswith("/lighting/switch"):
                 captured["url"] = url
                 captured["body"] = json
@@ -2814,7 +2814,7 @@ class TestSetLightComponentGen2:
 
         captured = {}
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             if url.endswith("/lighting/switch"):
                 captured["body"] = json
             return _mock_response(204)
@@ -2843,7 +2843,7 @@ class TestSetLightComponentGen2:
 
         captured = []
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured.append((url, json))
             return _mock_response(200, json_data=json or {})
 
@@ -2882,7 +2882,7 @@ class TestSetLightComponentGen2:
 
         captured = []
 
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured.append((url, json))
             return _mock_response(200, json_data=json or {})
 
@@ -2913,7 +2913,7 @@ class TestSetLightComponentGen2:
 
         held = []
 
-        def _put(url, json=None, headers=None):
+        def _put(url, json=None, headers=None, **_kw):
             if url.endswith("/lighting/switch"):
                 held.append(shc.get_lighting_lock(coord, CAM_ID).locked())
             return _mock_response(200, json_data=json or {})
@@ -2936,7 +2936,7 @@ class TestSetLightComponentGen2:
         coord = _stub_coord_light(gen2=True)
         from custom_components.bosch_smart_camera import shc
 
-        def _put(url, json=None, headers=None):
+        def _put(url, json=None, headers=None, **_kw):
             if url.endswith("/lighting/switch"):
                 # concurrent front-light write lands during the round trip
                 coord.lighting_switch_cache[CAM_ID]["frontLightSettings"] = {
@@ -2960,7 +2960,7 @@ class TestSetLightComponentGen2:
         assert cache["bottomLedLightSettings"]["brightness"] == 0
 
     def _front_put_session(self, captured, ok=True):
-        def _put(url, json=None, headers=None):
+        def _put(url, json=None, headers=None, **_kw):
             captured.append((url, json))
             if url.endswith("/lighting/switch") and not ok:
                 return _mock_response(500)
@@ -3057,7 +3057,7 @@ class TestSetLightComponentGen2:
         coord = _stub_coord_light(gen2=True)
         from custom_components.bosch_smart_camera import shc
 
-        def _put(url, json=None, headers=None):
+        def _put(url, json=None, headers=None, **_kw):
             return _mock_response(500 if url.endswith("/front") else 200)
 
         session = MagicMock()
@@ -3134,7 +3134,7 @@ class TestSetLightComponentGen2Errors:
 
         call_count = [0]
 
-        def make_put(url, json, headers):
+        def make_put(url, json, headers, **_kw):
             call_count[0] += 1
             return step1_cm if call_count[0] == 1 else step2_cm
 
@@ -3167,7 +3167,7 @@ class TestSetLightComponentGen2Errors:
         step2_cm = _mock_resp(204)
         call_count = [0]
 
-        def make_put(url, json, headers):
+        def make_put(url, json, headers, **_kw):
             call_count[0] += 1
             return step1_cm if call_count[0] == 1 else step2_cm
 
@@ -4481,7 +4481,7 @@ class TestGen2FrontLightBrightnessAndIntensity:
 
     @staticmethod
     def _session(captured):
-        def _capture_put(url, json=None, headers=None):
+        def _capture_put(url, json=None, headers=None, **_kw):
             captured.append((url, json))
             return _mock_response(204)
 
@@ -4618,7 +4618,7 @@ class TestGen2FrontLightBrightnessAndIntensity:
 
         captured: list = []
 
-        def _put(url, json=None, headers=None):
+        def _put(url, json=None, headers=None, **_kw):
             captured.append(url)
             return _mock_response(500)
 

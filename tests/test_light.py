@@ -337,7 +337,7 @@ class TestPutLightingSwitchDefensiveMerge:
 
         captured_body = {}
 
-        def _capture(method, url, headers=None, json=None):
+        def _capture(method, url, headers=None, json=None, **_kw):
             captured_body.update(json or {})
 
             @asynccontextmanager

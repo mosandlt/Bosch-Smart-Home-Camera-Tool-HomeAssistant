@@ -20,11 +20,11 @@
   ],
   "quality_scale": "platinum",
   "requirements": [
-    "bosch-shc-camera-client>=0.6.2,<0.8",
+    "bosch-shc-camera-client>=0.8.3,<0.9",
     "defusedxml>=0.7.1",
     "firebase-messaging>=0.4.5,<1",
     "smbprotocol>=1.10.0,<2"
   ],
   "single_config_entry": true,
-  "version": "18.3.3"
+  "version": "18.3.4"
 }

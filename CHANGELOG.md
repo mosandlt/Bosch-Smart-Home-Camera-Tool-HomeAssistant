@@ -7,6 +7,12 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+## [v18.3.4] - 2026-12-10
+
+### Changed
+
+- **Works with the Bosch camera library version Home Assistant itself now ships.** The integration required `bosch-shc-camera-client` below 0.8, while Home Assistant core now pins 0.8.3, which made the two incompatible. The requirement is now 0.8.3 up to (not including) 0.9. This release also carries the v18.3.3 fix for Gen1 Eyes Outdoor live view (#92, see below), whose own release was blocked by this conflict.
+
 ## [v18.3.3] - 2026-12-01
 
 ### Fixed
