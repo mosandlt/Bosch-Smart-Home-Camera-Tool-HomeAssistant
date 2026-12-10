@@ -269,13 +269,153 @@ Go to **Settings → Integrations → Bosch Smart Home Camera → Configure**. E
 
 | Setting | Description | Default |
 |---|---|---|
-| **Stream connection type** | `Auto` (try LOCAL → fall back to REMOTE), `Local` (LAN only), `Remote` (cloud only). Can also be changed at runtime via the per-camera **Stream Mode** select entity. | Auto |
+| **Stream connection type** | `Auto` (try LOCAL → fall back to REMOTE), `Local` (LAN only), `Remote` (cloud only). Can also be changed at runtime via the per-camera **Stream Mode** select entity. | Local |
 | **HLS player buffer profile** (`live_buffer_mode`) | Three hls.js buffer presets that trade latency for smoothness: **Latency** (~4-6 s), **Balanced** (~8-10 s, default), **Stable** (~12-15 s). See [HLS Buffer Tuning](#hls-buffer-tuning). | Balanced |
 | **Dashboard snapshot size** (`snapshot_size`) | Size of the still images shown in dashboards and previews. **Automatic** follows the width the dashboard asks for (as before), **Small** never serves more than 320 px width, **Medium** at most 640 px, **Full** never downscales. Applies to every source (cloud, LAN, local data interface; local frames are downscaled on the HA host, aspect ratio kept). The persisted last snapshot (image entity, notifications, AI analysis) always stays full resolution. | Automatic |
 | **Stream quality** | Per-camera quality preset for cloud/REMOTE streams: `Auto` (~7.5 Mbps), `High` (30 Mbps), `Low` (1.9 Mbps). LAN streams always use maximum quality regardless of this setting. Configurable at runtime via the **Video Quality** select entity (persists across restarts). | Auto |
 | **Audio default ON** | Whether the per-camera audio switch starts ON (stream with sound) or OFF (muted). | ON |
-| **Binary sensors** | Expose Motion / Audio / Person alarm binary sensors (ON for 30 s after each event). | ON |
+| **Binary sensors** | Expose Motion / Audio / Person alarm binary sensors (ON for 90 s by default after each event, adjustable 10–300 s via `motion_active_window`). | ON |
 | **Enable debug logging** | Open Settings → Devices & Services → Bosch Smart Home Camera → "⋮" menu → "Enable debug logging". HA Core auto-restores normal logging on next restart. To make it permanent, use the `logger:` integration in `configuration.yaml`. | — |
+
+#### All options — reference
+
+Every option stored by the integration, with its internal key, default and allowed values. Labels match the **Configure** dialog. Booleans are ON/OFF toggles.
+
+**Polling**
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `scan_interval` | How often data is fetched from the Bosch cloud. | 60 | 10–3600 s |
+| `interval_status` | How often cameras are checked for ONLINE/OFFLINE. | 300 | 10–3600 s |
+| `interval_events` | How often to check for new motion/audio events (fallback when FCM Push is active). | 300 | 10–3600 s |
+| `snapshot_interval` | How often snapshots are proactively refreshed. | 1800 | 300–86400 s |
+
+**Features**
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `enable_snapshots` | Camera entity showing the latest motion-triggered JPEG. | ON | ON/OFF |
+| `enable_sensors` | Sensor entities (status, Wi-Fi, firmware, events today, last event, …). | ON | ON/OFF |
+| `enable_snapshot_button` | Switch and button entities (Live Stream, Audio, Privacy Mode, Camera Light, Notifications, Refresh). | ON | ON/OFF |
+| `enable_binary_sensors` | Motion / Audio / Person binary sensors. | ON | ON/OFF |
+| `motion_active_window` | How long the binary sensors stay ON after an event. | 90 | 10–300 s |
+| `enable_intercom` | Two-way audio (intercom) switch entity. | OFF | ON/OFF |
+| `allow_automation_siren` | Let automations, scripts and scenes (calls without a user) switch the panic siren and the alarm arm/disarm switch. OFF = only admin users can. | OFF | ON/OFF |
+| `auto_play_default` | Whether the card reveals the live stream automatically. A per-card `auto_play` YAML key overrides it. | `lan` | `lan` (auto-reveal on LAN, tap-to-reveal remotely), `always`, `never` (tap-to-reveal everywhere) |
+| `enable_ptz_controls` | Pan-preset select entity (indoor 360° camera only). Lives in its own **PTZ** section of the Configure dialog. | OFF | ON/OFF |
+
+**Live stream**
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `stream_connection_type` | Default connection type for live streams. The per-camera **Stream Mode** select overrides it at runtime. | `local` | `auto`, `local`, `remote` |
+| `live_buffer_mode` | HLS player buffer profile, see [HLS Buffer Tuning](#hls-buffer-tuning). | `balanced` | `latency`, `balanced`, `stable` |
+| `enable_go2rtc` | Register live streams with HA's bundled go2rtc for WebRTC playback. Disable only for a custom go2rtc setup. | ON | ON/OFF |
+| `enable_green_it` | Experimental: end a camera's live session once nobody has fetched the stream for about 3 minutes. Viewer detection cannot yet reliably see a live WebRTC viewer, so a stream you are watching may be ended early. Leave OFF for now. | OFF | ON/OFF |
+| `use_mjpeg_snapshot` | Experimental, Gen2 + LAN only: try to grab one JPEG frame from the camera's MJPEG stream via FFmpeg before the normal snapshot path; falls back automatically on failure. Most setups still end up on the normal path. | OFF | ON/OFF |
+| `snapshot_size` | Size of the still images served to dashboards. | `auto` | `auto`, `small` (≤ 320 px), `medium` (≤ 640 px), `full` |
+| `defer_diag_during_stream` | Defer slow diagnostic cloud reads while a live stream is active, to avoid brief stream freezes during motion bursts. Deferred reads run on the next tick once the stream is idle. | ON | ON/OFF |
+| `cloudflare_tunnel_hls_unbuffer` | Advanced: rewrites the Content-Type / Transfer-Encoding headers of Home Assistant's built-in HLS views to work around iOS Companion App hangs on cellular data behind a Cloudflare Tunnel. Applies to **every** camera's HLS stream on the HA instance until HA is restarted with the option OFF — only enable it for that specific symptom. | OFF | ON/OFF |
+
+**Push notifications and alerts**
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `enable_fcm_push` | Near-instant event detection via Firebase Cloud Messaging. | OFF | ON/OFF |
+| `fcm_push_mode` | `auto` = FCM with polling fallback, `polling` = skip FCM. | `auto` | `auto`, `polling` |
+| `mark_events_read` | Mark events as read in the Bosch cloud after HA has processed them. OFF keeps them flagged as unread in the Bosch app. | OFF | ON/OFF |
+| `alert_notify_service` | Default notify services (comma-separated). | empty | `notify.*` list |
+| `alert_notify_information` | Notify services for step 1 (text). Empty = default. | empty | `notify.*` list |
+| `alert_notify_screenshot` | Notify services for step 2 (snapshot). Empty = step skipped. | empty | `notify.*` list |
+| `alert_notify_video` | Notify services for step 3 (video clip). Empty = step skipped. | empty | `notify.*` list |
+| `alert_notify_system` | Notify services for system alerts (token failure, NAS cleanup). Empty = default. | empty | `notify.*` list |
+| `alert_save_snapshots` | Keep alert images/videos in `www/bosch_alerts/`. Files kept there are served without authentication to anyone on your LAN who knows the filename. | OFF | ON/OFF |
+| `alert_delete_after_send` | Deprecated, no effect — deletion is controlled by `alert_save_snapshots`. | ON | ON/OFF |
+| `alert_notify_live_preview` | Add the camera entity to `mobile_app_*` notifications so the Companion App can show a live preview when the notification is expanded (iOS only). The app then fetches from the camera on every alert delivery. No effect on other notify services. | OFF | ON/OFF |
+
+**Event storage (local / SMB / FTP)**
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `enable_local_save` | Save every new event as JPEG + MP4 to the local folder. | OFF | ON/OFF |
+| `download_path` | Local save folder. | `/config/bosch_events` | path |
+| `enable_smb_upload` | Upload events to a NAS share. | OFF | ON/OFF |
+| `upload_protocol` | Transfer protocol. With FTP the share name is ignored and the base path is relative to the FTP root. | `smb` | `smb`, `ftp` |
+| `smb_server` / `smb_share` | Server (IP or hostname) and share name (SMB only). | empty | text |
+| `smb_username` / `smb_password` | Login credentials. | empty | text |
+| `smb_base_path` | Base folder on the share. | `Bosch-Kameras` | text |
+| `folder_pattern` | Subfolder pattern. Variables: `{camera}`, `{year}`, `{month}`, `{day}`, `{type}`. | `{camera}/{year}/{month}/{day}` | text |
+| `file_pattern` | File name pattern. Variables: `{camera}`, `{date}`, `{time}`, `{type}`, `{id}`, `{year}`, `{month}`, `{day}`. | `{camera}_{date}_{time}_{type}_{id}` | text |
+| `smb_retention_days` | Delete files on the NAS older than this. Runs once per day. | 180 | 0–3650 days, 0 = keep forever |
+
+**Mini-NVR** (see [Mini-NVR](#mini-nvr--local-continuous-recording-beta))
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `enable_nvr` | Continuous LAN recording in 5-minute MP4 segments (requires ffmpeg). | OFF | ON/OFF |
+| `nvr_storage_target` | Where finalized segments end up. | `local` | `local`, `smb`, `ftp` |
+| `nvr_base_path` | Storage folder for segments. | `/config/bosch_nvr` | path |
+| `nvr_smb_subpath` | Subfolder under the SMB/FTP base path used only for NVR segments. | `NVR` | text |
+| `nvr_retention_days` | Delete segments older than this. | 3 | 1–365 days |
+| `nvr_quality` | `auto` = full-quality stream, `low` = low-bandwidth stream (LAN only). | `auto` | `auto`, `low` |
+| `nvr_preroll_seconds` | Rolling RAM buffer used by the per-camera *Event-buffered* mode. | 0 | 0 = off, 1–60 s |
+| `nvr_postroll_seconds` | Extra seconds recorded live after a motion event (needs pre-roll > 0). | 0 | 0–60 s |
+| `nvr_preroll_cache_dir` | Pre-roll cache directory (must be a tmpfs/RAM disk). | `/dev/shm/bosch_nvr_cache` | path |
+| `nvr_finalize_ring_on_event` | Recover the freshest pre-roll segment on an event, costing about 1 s of ring coverage per event. | OFF | ON/OFF |
+
+**Webhook delivery**
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `enable_webhook_delivery` | POST a JSON payload for every motion, audio, person and intrusion event. | OFF | ON/OFF |
+| `webhook_url` | Target endpoint. | empty | `http://` or `https://` URL |
+
+**External RTSP endpoints** (see [External Recorders](#external-recorders-frigate--blueiris--go2rtc--synology-surveillance-station--any-rtsp-nvr))
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `frigate_endpoints_enabled` | Master switch for the credential-free RTSP endpoints. | OFF | ON/OFF |
+| `frigate_bind_host` | Address the RTSP server binds to. Anything other than localhost is credential-free: pair it with the allowlist or a token. | `127.0.0.1` | `127.0.0.1`, `0.0.0.0`, or a specific interface IP |
+| `frigate_bind_port` | Fixed RTSP port. With several cameras each gets port, port+1, … in camera-ID order. | 0 (OS picks a free port, URL changes on restart) | 0–65535, 0 = auto |
+| `frigate_ip_allowlist` | Client IPs / CIDRs allowed to connect. Empty = any. | empty | comma-separated |
+| `frigate_auth_mode` | Optional access gate. | `none` | `none`, `path_token`, `basic` |
+| `frigate_token` | Shared secret (path token) or Basic-Auth password. Empty disables the gate. | empty | text |
+| `frigate_basic_user` | Basic-Auth username (mode `basic` only). | `frigate` | text |
+| `frigate_idle_timeout` | Seconds the Bosch session lingers after the last recorder disconnects; 0 closes it immediately. | 60 | 0–3600 s |
+| `frigate_max_connections` | Maximum simultaneous recorder connections per camera; extra connections are rejected. | 8 | 1–64 |
+
+**AI snapshot description** (see [AI Snapshot Descriptions](#ai-snapshot-descriptions-opt-in-v1370))
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `enable_ai_description` | Enable the `describe_snapshot` service and the per-camera description sensor. Needs HA 2025.8+ with an AI Task entity. | OFF | ON/OFF |
+| `ai_task_entity` | AI Task entity to use. Empty = HA's preferred default. | empty | entity |
+| `ai_describe_language` | Language of the AI response. | Deutsch | language name |
+| `ai_describe_prompt` | Prompt sent with each snapshot. | built-in prompt | text |
+| `ai_describe_on_motion` | Describe every motion/person event and update the sensor (30 s debounce per camera). | OFF | ON/OFF |
+| `ai_notify_include_description` | Add the description to the event push notification. | OFF | ON/OFF |
+| `ai_cooldown_seconds` | Minimum time between automatic analyses per camera. | 60 | 0–3600 s, 0 = off |
+| `ai_max_per_day` | Daily budget of automatic analyses across all cameras (resets at midnight). | 100 | 0 = unlimited |
+| `ai_active_time_start` / `ai_active_time_end` | Time window (24 h, overnight windows supported) in which automatic analyses may run. Both empty = no time gate. | empty | `HH:MM` |
+| `ai_active_condition_entity` | Entity whose state gates automatic analyses. Unavailable/unknown blocks AI. Empty = no gate. | empty | entity |
+| `ai_active_condition_state` | State the condition entity must have. | `not_home` | state text |
+
+**AI Camera Analysis** (structured 1–10 suspicion score; own toggle, cooldown and budget, independent of the snapshot description above)
+
+| Key | What it does | Default | Allowed |
+|---|---|---|---|
+| `ai_analysis_enabled` | Master toggle. | OFF | ON/OFF |
+| `ai_analysis_task_entity` | AI Task entity. Empty = falls back to `ai_task_entity`, then HA's default. | empty | entity |
+| `ai_analysis_snapshot_count` | Snapshots captured per analysis. | 3 | 2–10 |
+| `ai_analysis_snapshot_interval_ms` | Spacing between burst snapshots. Stored, but not yet honored for time-spaced capture. | 800 | 100–5000 ms |
+| `ai_analysis_cooldown_seconds` | Minimum time between automatic analyses per camera. | 30 | 0–3600 s, 0 = off |
+| `ai_analysis_max_per_day` | Daily budget across all cameras. | 200 | 0 = unlimited |
+| `ai_analysis_retention_days` | How long alert history (scores + images) is kept. | 30 | 1–90 days |
+| `ai_analysis_repeat_context_minutes` | Include this camera's recent alert history from the last N minutes in the prompt so repeated activity is recognized. | 30 | 0–120 minutes, 0 = off |
+| `ai_analysis_alarm_panel_entity` | Alarm control panel whose armed state gates notify targets and alarm triggering. | empty | entity |
+| `ai_analysis_alarmo_enabled` | When the panel is armed, a high-scoring alert calls the trigger service below. | OFF | ON/OFF |
+| `ai_analysis_alarm_trigger_service` | Service called on trigger (any `domain.service`, not Alarmo-specific). | empty | `domain.service` |
+| `ai_analysis_alarm_trigger_score` | Minimum score that triggers the service. | 7 | 1–10 |
 
 ### Step 3 — Add a Lovelace Card
 
@@ -1572,6 +1712,9 @@ All services are available in **Developer Tools → Services** (or via automatio
 | `bosch_smart_camera.set_motion_zones` | Set motion detection zones (normalized 0.0–1.0 coordinates) | `camera_id`, `zones` |
 | `bosch_smart_camera.get_motion_zones` | Read motion zones from cloud API (persistent notification) | `camera_id` |
 | `bosch_smart_camera.share_camera` | Share cameras with a friend (time-limited) | `friend_id`, `camera_ids`, `days`? |
+| `bosch_smart_camera.migrate_flat_events` | Move local event files saved in the legacy flat layout (`camera/file.mp4`) into the date layout (`camera/year/month/day/file.mp4`) under the local save folder. Safe to run repeatedly (files whose destination exists are skipped); the result is shown as a persistent notification. Admin only. | — |
+| `bosch_smart_camera.delete_event` | Delete local event files, either one file by absolute path (must be inside the local save folder) or all events of a camera, optionally limited to one day. Empty folders are cleaned up; the count is shown as a persistent notification. Admin only. | `file_path`? or `camera`?, `date`? (`YYYY-MM-DD`, only with `camera`) |
+| `bosch_smart_camera.analyze_camera_ai` | Manually run one structured [AI Camera Analysis](#all-options--reference) (1–10 suspicion score) for a camera, bypassing cooldown and time window (still counted in the feature's daily budget). Needs `ai_analysis_enabled` and the per-camera analysis switch. Returns a response with `triggered` (`false` plus a `reason` such as `ai_analysis_disabled`, `camera_disabled` or `nothing_notable`, or `true` plus the result); the score is also stored on the camera's AI alert score sensor. Admin only. | `camera_id`? or `entity_id`? |
 
 **Examples:**
 
@@ -1641,6 +1784,18 @@ data:
 service: bosch_smart_camera.send_event_webhook
 data:
   entity_id: camera.bosch_terrasse
+
+# Delete all local events of one camera for a single day
+service: bosch_smart_camera.delete_event
+data:
+  camera: Terrasse
+  date: "2026-05-06"
+
+# Run an AI Camera Analysis on demand and read the result
+service: bosch_smart_camera.analyze_camera_ai
+data:
+  entity_id: camera.bosch_terrasse
+response_variable: analysis
 ```
 
 > **Tip:** Find the `camera_id` in the camera entity's attributes (Developer Tools → States → `camera.bosch_*` → `camera_id` attribute).

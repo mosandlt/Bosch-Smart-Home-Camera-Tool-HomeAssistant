@@ -64,7 +64,8 @@
       "oauth_implementation_unavailable": "O método de início de sessão selecionado já não está disponível. Comece novamente.",
       "camera_access_denied": "O login foi bem-sucedido, mas a Bosch negou o acesso à API da câmera para esta conta. Isso geralmente significa que o registro da câmera da conta nunca foi concluído. Abra o aplicativo oficial Bosch Smart Camera e conclua qualquer tela de registro ou termos de serviço exibida e tente novamente.",
       "cannot_connect": "O login foi bem-sucedido, mas a API da câmera Bosch está temporariamente indisponível (limitação de taxa ou falha no servidor). Tente novamente em alguns minutos.",
-      "no_legacy_entry": "Nothing to migrate: no previous Bosch Smart Home Camera setup was found."
+      "no_legacy_entry": "Nothing to migrate: no previous Bosch Smart Home Camera setup was found.",
+      "wrong_account": "Este início de sessão pertence a uma conta Bosch diferente da usada para configurar a integração. Inicie sessão com a conta original ou remova a integração e adicione-a novamente com a nova conta."
     }
   },
   "options": {
@@ -127,7 +128,7 @@
               "cloudflare_tunnel_hls_unbuffer": "Correção HLS para Cloudflare Tunnel (avançado, desativado por padrão)"
             },
             "data_description": {
-              "stream_connection_type": "Tipo de ligação predefinido para transmissões ao vivo.\n• **auto** (recomendado): Tentar LAN local primeiro, com fallback automático para proxy cloud Bosch em caso de falha.\n• **local**: Apenas LAN directa — sem internet necessária. RTSP mais rápido, mas snapshots mais lentos (~6–10 s). Sessão renovada automaticamente a cada 50 s.\n• **remote**: Sempre via proxy cloud Bosch. Snapshots mais rápidos (~0.4–1.9 s). Melhor predefinição quando o HA não está na mesma LAN.\nA entidade select 'Stream Mode' substitui esta definição em tempo de execução sem reiniciar.",
+              "stream_connection_type": "Tipo de ligação predefinido para transmissões ao vivo.\n• **auto**: Tentar LAN local primeiro, com fallback automático para proxy cloud Bosch em caso de falha.\n• **local**: Apenas LAN directa — sem internet necessária. RTSP mais rápido, mas snapshots mais lentos (~6–10 s). Sessão renovada automaticamente a cada 50 s.\n• **remote**: Sempre via proxy cloud Bosch. Snapshots mais rápidos (~0.4–1.9 s). Melhor predefinição quando o HA não está na mesma LAN.\nA entidade select 'Stream Mode' substitui esta definição em tempo de execução sem reiniciar.",
               "live_buffer_mode": "Quantos segundos de vídeo o leitor pré-armazena em buffer antes de mostrar. Mais buffer = menos interrupções mas maior atraso em relação ao tempo real.\n• **Latency**: buffer pequeno (~4-6 s de atraso). Pode ter interrupções em Wi-Fi instável.\n• **Balanced** (recomendado): buffer médio (~8-10 s). Robusto contra problemas típicos de Wi-Fi.\n• **Stable**: buffer grande (~12-15 s). Suave mesmo em ligações fracas, mas com atraso notável.\nAfecta apenas a visualização do cartão — sem efeito na câmara, gravação ou snapshots.",
               "enable_go2rtc": "Registar automaticamente transmissões ao vivo no go2rtc integrado do HA para reprodução WebRTC (~2 s de latência vs. ~10 s HLS). Recomendado. Desactivar apenas se utilizar uma configuração go2rtc personalizada.",
               "defer_diag_during_stream": "Quando ATIVADO (recomendado): leituras de diagnóstico lentas são adiadas enquanto o stream ao vivo de uma câmera está ativo, prevenindo contenção no canal TLS que pode causar breves travamentos durante rajadas de movimento. As leituras adiadas são executadas no próximo ciclo de polling quando o stream ficar inativo. Desativar somente se os sensores de diagnóstico precisarem permanecer atualizados mesmo durante o streaming.",
@@ -273,7 +274,7 @@
               "frigate_auth_mode": "Porta de acesso opcional. none (predefinição): sem credenciais necessárias. path-token: segredo partilhado acrescentado ao caminho do URL do stream. basic: RTSP Basic-Auth padrão com nome de utilizador e password.",
               "frigate_token": "Segredo partilhado usado como token de caminho (modo auth: path-token) ou password Basic-Auth (modo auth: basic). Deixe vazio para desactivar completamente a porta de acesso.",
               "frigate_basic_user": "Nome de utilizador para o modo RTSP Basic-Auth. Usado apenas quando o modo de autenticação está definido como 'basic'.",
-              "frigate_idle_timeout": "Quantos segundos a sessão da câmera Bosch permanece após o último gravador se desligar. Sessão mantida para reconexões instantâneas. Predefinição: 30. Defina como 0 para fechar imediatamente quando não há clientes ligados.",
+              "frigate_idle_timeout": "Quantos segundos a sessão da câmera Bosch permanece após o último gravador se desligar. Sessão mantida para reconexões instantâneas. Predefinição: 60. Defina como 0 para fechar imediatamente quando não há clientes ligados.",
               "frigate_max_connections": "Número máximo de conexões simultâneas de gravador por porta de entrada da câmera. As conexões além deste limite são rejeitadas imediatamente. Padrão: 8. Aumente se tiver muitos sub-fluxos ou visualizadores simultâneos; reduza para diminuir a carga no host do HA."
             }
           },
@@ -397,7 +398,8 @@
       "invalid_ip_address": "Endereço IP inválido — insira um endereço IPv4 ou IPv6 válido.",
       "invalid_ip_allowlist": "Entrada de allowlist inválida: {invalid_allowlist_token} — use endereços IP ou intervalos CIDR separados por vírgulas (ex. 192.168.1.0/24).",
       "invalid_cloud_api_override": "O URL de API de câmara personalizado deve começar por https://",
-      "invalid_webhook_url": "O URL do webhook deve começar por http:// ou https://"
+      "invalid_webhook_url": "O URL do webhook deve começar por http:// ou https://",
+      "wrong_account": "Este início de sessão pertence a uma conta Bosch diferente da usada para configurar a integração. Inicie sessão com a conta original ou remova a integração e adicione-a novamente com a nova conta."
     },
     "abort": {
       "migration_started": "Migração iniciada — conclua o fluxo de Reconfigurar no cartão de integração."

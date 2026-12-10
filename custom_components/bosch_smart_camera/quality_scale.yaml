@@ -54,7 +54,17 @@ rules:
   integration-owner: done
   log-when-unavailable: done
   parallel-updates: done
-  reauthentication-flow: done
+  reauthentication-flow:
+    status: done
+    comment: |
+      Reauth (and reconfigure / options re-login) update the entry in place.
+      The entry unique_id is the constant DOMAIN (single_config_entry), so
+      account identity is tracked separately: an opaque SHA-256 of the
+      Keycloak JWT `sub` claim is stored as `account_id`. A re-login with a
+      different account aborts with `wrong_account` without touching tokens;
+      legacy entries adopt the id on first successful login; a token without
+      a `sub` claim never aborts. The id is not refreshed on routine token
+      refresh.
   test-coverage:
     status: done
     comment: |

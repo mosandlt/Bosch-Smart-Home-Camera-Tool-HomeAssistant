@@ -64,7 +64,8 @@
       "missing_configuration": "The Bosch Smart Home Camera integration is not set up correctly for OAuth. Restart Home Assistant and try again — if this keeps happening, please file an issue.",
       "oauth_implementation_unavailable": "The selected login method is no longer available. Please start over.",
       "cannot_connect": "Login succeeded, but Bosch's camera API is temporarily unavailable (rate limited or a server-side outage). Please try again in a few minutes.",
-      "no_legacy_entry": "Nothing to migrate: no previous Bosch Smart Home Camera setup was found."
+      "no_legacy_entry": "Nothing to migrate: no previous Bosch Smart Home Camera setup was found.",
+      "wrong_account": "This login belongs to a different Bosch account than the one this integration was set up with. Sign in with the original account, or remove the integration and add it again for the new account."
     }
   },
   "options": {
@@ -127,7 +128,7 @@
               "cloudflare_tunnel_hls_unbuffer": "Cloudflare Tunnel HLS fix (advanced, off by default)"
             },
             "data_description": {
-              "stream_connection_type": "Default connection type for live streams.\n• **auto** (recommended): Try local LAN first, automatically fall back to Bosch cloud proxy on failure.\n• **local**: Direct LAN only — no internet required. Faster RTSP, but slower snapshots (~6–10 s). Session auto-renewed every 50 s.\n• **remote**: Always via Bosch cloud proxy. Faster snapshots (~0.4–1.9 s). Best default when HA is not on the same LAN.\nThe 'Stream Mode' select entity overrides this setting at runtime without restart.",
+              "stream_connection_type": "Default connection type for live streams.\n• **auto**: Try local LAN first, automatically fall back to Bosch cloud proxy on failure.\n• **local**: Direct LAN only — no internet required. Faster RTSP, but slower snapshots (~6–10 s). Session auto-renewed every 50 s.\n• **remote**: Always via Bosch cloud proxy. Faster snapshots (~0.4–1.9 s). Best default when HA is not on the same LAN.\nThe 'Stream Mode' select entity overrides this setting at runtime without restart.",
               "live_buffer_mode": "How many seconds of video the player pre-buffers before showing it. More buffer = fewer stutters but larger lag behind real time.\n• **Latency**: small buffer (~4-6 s lag). May stutter on flaky Wi-Fi.\n• **Balanced** (recommended): medium buffer (~8-10 s). Robust against typical Wi-Fi hiccups.\n• **Stable**: large buffer (~12-15 s). Smooth even on weak links, but noticeably delayed.\nAffects only the card display — has no effect on the camera, recording, or snapshots.",
               "enable_go2rtc": "Automatically register live streams with HA's bundled go2rtc for WebRTC playback (~2 s latency vs. ~10 s HLS). Recommended. Disable only if you run a custom go2rtc setup.",
               "enable_green_it": "Automatically end a camera's live session once nobody is watching it any more — when no app, dashboard or Cast has fetched the stream for about 3 minutes. This stops the camera from continuously encoding and streaming video to no one: it saves Wi-Fi bandwidth and camera power/heat, turns the camera's live LED off, and frees Bosch's per-camera live-session slot. **Experimental — under development, off by default.** Viewer detection cannot yet reliably see a live WebRTC viewer, so with this ON a stream you are actively watching may be ended prematurely. Leave it OFF for now; idle sessions are still bounded by Bosch's 60-minute session recycle.",
@@ -273,7 +274,7 @@
               "frigate_auth_mode": "Optional access gate for the RTSP endpoints.\n• **none** (default): no credentials required — rely on IP allowlist and network isolation.\n• **path-token**: a shared secret is appended to the stream URL path; clients must include it.\n• **basic**: standard RTSP Basic-Auth with username and password.",
               "frigate_token": "Shared secret used as the path token (auth mode: path-token) or as the Basic-Auth password (auth mode: basic). Leave empty to disable the gate entirely.",
               "frigate_basic_user": "Username for RTSP Basic-Auth mode. Only used when authentication mode is set to 'basic'.",
-              "frigate_idle_timeout": "How many seconds the Bosch camera session lingers after the last recorder disconnects. The session is kept alive so reconnects are instant. Default: 30. Set to 0 to close the session immediately when no client is connected.",
+              "frigate_idle_timeout": "How many seconds the Bosch camera session lingers after the last recorder disconnects. The session is kept alive so reconnects are instant. Default: 60. Set to 0 to close the session immediately when no client is connected.",
               "frigate_max_connections": "Maximum number of simultaneous recorder connections per camera front-door. Connections beyond this limit are rejected immediately. Default: 8. Raise if you have many sub-streams or simultaneous viewers; lower to reduce load on the HA host."
             }
           },
@@ -397,7 +398,8 @@
       "invalid_ip_address": "Invalid IP address — enter a valid IPv4 or IPv6 address.",
       "invalid_ip_allowlist": "Invalid allowlist entry: {invalid_allowlist_token} — use comma-separated IP addresses or CIDR ranges (e.g. 192.168.1.0/24).",
       "invalid_cloud_api_override": "The custom camera-API URL must start with https://",
-      "invalid_webhook_url": "The webhook URL must start with http:// or https://"
+      "invalid_webhook_url": "The webhook URL must start with http:// or https://",
+      "wrong_account": "This login belongs to a different Bosch account than the one this integration was set up with. Sign in with the original account, or remove the integration and add it again for the new account."
     },
     "abort": {
       "migration_started": "Migration started — please complete the Reconfigure flow on the integration card."

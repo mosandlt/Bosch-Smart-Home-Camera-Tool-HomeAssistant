@@ -71,6 +71,7 @@ import ipaddress
 import json
 import logging
 import secrets
+from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qs, urlencode
 
@@ -564,6 +565,52 @@ def _detect_token_client_id(bearer_token: str) -> str | None:
         return None
 
 
+def _account_id_from_token(bearer_token: str) -> str | None:
+    """Return an opaque, stable account id derived from the JWT `sub` claim.
+
+    The Keycloak `sub` is the stable per-account identifier. It is decoded
+    WITHOUT signature verification (the token was just issued to us over TLS)
+    and only a SHA-256 digest is returned, so no raw identifier, e-mail or
+    other PII is ever stored or logged. Returns None when the token is not
+    parseable or carries no `sub` claim.
+    """
+    if not bearer_token:
+        return None
+    try:
+        parts = bearer_token.split(".")
+        if len(parts) < 2:
+            return None
+        payload_b64 = parts[1] + "=" * (4 - len(parts[1]) % 4)
+        sub = json.loads(base64.urlsafe_b64decode(payload_b64)).get("sub")
+    except Exception:
+        return None
+    if not isinstance(sub, str) or not sub:
+        return None
+    return hashlib.sha256(sub.encode()).hexdigest()
+
+
+def _account_mismatch(
+    existing_data: Mapping[str, Any], new_data: dict[str, Any]
+) -> bool:
+    """Stamp `account_id` into new_data; True if it belongs to another account.
+
+    Legacy entries without a stored id derive it from their old bearer token
+    and are compared like any other entry; only when no id can be derived from
+    the old token either is the new account adopted (no abort). A missing
+    claim in the new token neither aborts nor overwrites a stored id.
+    """
+    new_id = _account_id_from_token(str(new_data.get("bearer_token", "")))
+    if new_id is None:
+        return False
+    stored = existing_data.get("account_id")
+    if not (isinstance(stored, str) and stored):
+        stored = _account_id_from_token(str(existing_data.get("bearer_token", "")))
+    if stored is not None and stored != new_id:
+        return True
+    new_data["account_id"] = new_id
+    return False
+
+
 class RefreshTokenInvalidError(Exception):
     """Keycloak rejected the refresh token (invalid_grant / 400 / 401).
 
@@ -726,9 +773,14 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
         self, legacy: config_entries.ConfigEntry
     ) -> config_entries.ConfigFlowResult:
         """Create the new entry carrying the legacy entry's data and options."""
+        data: dict[str, Any] = {**legacy.data, LEGACY_ENTRY_KEY: legacy.entry_id}
+        if not (isinstance(data.get("account_id"), str) and data["account_id"]):
+            derived = _account_id_from_token(str(data.get("bearer_token", "")))
+            if derived is not None:
+                data["account_id"] = derived
         return self.async_create_entry(
             title=legacy.title,
-            data={**legacy.data, LEGACY_ENTRY_KEY: legacy.entry_id},
+            data=data,
             options=dict(legacy.options),
             subentries=legacy_subentries(legacy),
         )
@@ -831,6 +883,8 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
                         errors["base"] = "cannot_connect"
                     elif self.source == config_entries.SOURCE_REAUTH:
                         existing = self._get_reauth_entry()
+                        if _account_mismatch(existing.data, new_data):
+                            return self.async_abort(reason="wrong_account")
                         self.hass.config_entries.async_update_entry(
                             existing, data={**existing.data, **new_data}
                         )
@@ -840,6 +894,8 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
                         return self.async_abort(reason="reauth_successful")
                     elif self.source == config_entries.SOURCE_RECONFIGURE:
                         existing = self._get_reconfigure_entry()
+                        if _account_mismatch(existing.data, new_data):
+                            return self.async_abort(reason="wrong_account")
                         self.hass.config_entries.async_update_entry(
                             existing, data={**existing.data, **new_data}
                         )
@@ -848,6 +904,7 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
                         )
                         return self.async_abort(reason="reconfigure_successful")
                     else:
+                        _account_mismatch({}, new_data)
                         return self.async_create_entry(
                             title="Bosch Smart Home Camera", data=new_data
                         )
@@ -980,6 +1037,8 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
         # so the refreshed credentials are still applied.
         if self.source == config_entries.SOURCE_REAUTH:
             existing = self._get_reauth_entry()
+            if _account_mismatch(existing.data, new_data):
+                return self.async_abort(reason="wrong_account")
             self.hass.config_entries.async_update_entry(
                 existing, data={**existing.data, **new_data}
             )
@@ -987,11 +1046,14 @@ class BoschCameraConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):  # type: 
             return self.async_abort(reason="reauth_successful")
         if self.source == config_entries.SOURCE_RECONFIGURE:
             existing = self._get_reconfigure_entry()
+            if _account_mismatch(existing.data, new_data):
+                return self.async_abort(reason="wrong_account")
             self.hass.config_entries.async_update_entry(
                 existing, data={**existing.data, **new_data}
             )
             self.hass.config_entries.async_schedule_reload(existing.entry_id)
             return self.async_abort(reason="reconfigure_successful")
+        _account_mismatch({}, new_data)
         return self.async_create_entry(
             title="Bosch Smart Home Camera",
             data=new_data,
@@ -2325,17 +2387,22 @@ class BoschCameraOptionsFlow(config_entries.OptionsFlow):  # type: ignore[misc]
                     # provides a value this time; left untouched otherwise.
                     if cloud_api_override:
                         new_data["cloud_api_override"] = cloud_api_override.rstrip("/")
-                    self.hass.config_entries.async_update_entry(
-                        self._config_entry,
-                        data=new_data,
-                    )
-                    _LOGGER.info(
-                        "Token re-authenticated successfully — reloading integration"
-                    )
-                    self.hass.config_entries.async_schedule_reload(
-                        self._config_entry.entry_id
-                    )
-                    return self.async_create_entry(title="", data=self._pending_options)
+                    if _account_mismatch(self._config_entry.data, new_data):
+                        errors["base"] = "wrong_account"
+                    else:
+                        self.hass.config_entries.async_update_entry(
+                            self._config_entry,
+                            data=new_data,
+                        )
+                        _LOGGER.info(
+                            "Token re-authenticated successfully — reloading integration"
+                        )
+                        self.hass.config_entries.async_schedule_reload(
+                            self._config_entry.entry_id
+                        )
+                        return self.async_create_entry(
+                            title="", data=self._pending_options
+                        )
 
         return self.async_show_form(
             step_id="relogin_paste",

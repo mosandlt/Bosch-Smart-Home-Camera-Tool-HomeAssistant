@@ -64,7 +64,8 @@
       "oauth_implementation_unavailable": "Il metodo di accesso selezionato non è più disponibile. Ricominciare da capo.",
       "camera_access_denied": "L'accesso è riuscito, ma Bosch ha negato l'accesso all'API della fotocamera per questo account. Questo di solito significa che la registrazione della fotocamera dell'account non è mai stata completata. Apri l'app ufficiale Bosch Smart Camera e completa eventuali schermate di registrazione o termini di servizio mostrate, quindi riprova.",
       "cannot_connect": "L'accesso è riuscito, ma l'API della fotocamera Bosch non è temporaneamente disponibile (limitazione della frequenza o interruzione del server). Riprova tra qualche minuto.",
-      "no_legacy_entry": "Nothing to migrate: no previous Bosch Smart Home Camera setup was found."
+      "no_legacy_entry": "Nothing to migrate: no previous Bosch Smart Home Camera setup was found.",
+      "wrong_account": "Questo accesso appartiene a un account Bosch diverso da quello con cui è stata configurata l'integrazione. Accedi con l'account originale oppure rimuovi l'integrazione e aggiungila di nuovo con il nuovo account."
     }
   },
   "options": {
@@ -127,7 +128,7 @@
               "cloudflare_tunnel_hls_unbuffer": "Correzione HLS per Cloudflare Tunnel (avanzata, disattivata di default)"
             },
             "data_description": {
-              "stream_connection_type": "Tipo di connessione predefinito per gli stream in diretta.\n• **auto** (consigliato): Tenta prima la rete locale LAN, passa automaticamente al proxy Bosch Cloud in caso di errore.\n• **local**: Solo LAN diretto — non richiede accesso a Internet. RTSP più veloce, ma Snapshot più lenti (~6–10 s). Sessione rinnovata automaticamente ogni 50 s.\n• **remote**: Sempre tramite proxy Bosch Cloud. Snapshot più veloci (~0,4–1,9 s). Scelta predefinita consigliata quando HA non è sulla stessa LAN.\nL'entità di selezione 'Modalità Stream' sostituisce questa impostazione in fase di esecuzione senza riavvio.",
+              "stream_connection_type": "Tipo di connessione predefinito per gli stream in diretta.\n• **auto**: Tenta prima la rete locale LAN, passa automaticamente al proxy Bosch Cloud in caso di errore.\n• **local**: Solo LAN diretto — non richiede accesso a Internet. RTSP più veloce, ma Snapshot più lenti (~6–10 s). Sessione rinnovata automaticamente ogni 50 s.\n• **remote**: Sempre tramite proxy Bosch Cloud. Snapshot più veloci (~0,4–1,9 s). Scelta predefinita consigliata quando HA non è sulla stessa LAN.\nL'entità di selezione 'Modalità Stream' sostituisce questa impostazione in fase di esecuzione senza riavvio.",
               "live_buffer_mode": "Quanti secondi di video il player mette in buffer prima di mostrarlo. Buffer maggiore = meno interruzioni ma ritardo più elevato rispetto al tempo reale.\n• **Latenza**: buffer ridotto (~4-6 s di ritardo). Possibili interruzioni su Wi-Fi instabile.\n• **Bilanciato** (consigliato): buffer medio (~8-10 s). Robusto contro i tipici problemi Wi-Fi.\n• **Stabile**: buffer ampio (~12-15 s). Fluido anche su connessioni deboli, ma con ritardo percettibile.\nInfluisce solo sulla visualizzazione della card — nessun effetto su telecamera, registrazione o Snapshot.",
               "enable_go2rtc": "Registra automaticamente gli stream in diretta con go2rtc integrato in HA per la riproduzione WebRTC (~2 s di latenza anziché ~10 s con HLS). Consigliato. Disabilitare solo se si utilizza una configurazione go2rtc personalizzata.",
               "use_mjpeg_snapshot": "**Solo telecamere Gen2, LAN richiesta, sperimentale.** Quando ATTIVO: le richieste di snapshot cercano di catturare un frame JPEG direttamente dalla telecamera tramite il suo stream RTSP inst=3 MJPEG usando FFmpeg. Obiettivo ~150–300 ms vs ~500 ms via proxy cloud. **Disattivo per impostazione predefinita** — lo stack TLS integrato di FFmpeg attualmente non riesce a negoziare con il server RTSPS della telecamera sulla porta 443 (errore FFmpeg 183). Ritorna automaticamente quando FFmpeg fallisce.",
@@ -273,7 +274,7 @@
               "frigate_auth_mode": "Controllo di accesso opzionale.\n• none (predefinito): nessuna credenziale richiesta.\n• path-token: un segreto condiviso aggiunto al percorso dell'URL dello stream.\n• basic: autenticazione RTSP Basic-Auth standard con nome utente e password.",
               "frigate_token": "Segreto condiviso usato come token nel percorso (modalità auth: path-token) o come password Basic-Auth (modalità auth: basic). Lasciare vuoto per disabilitare il controllo di accesso.",
               "frigate_basic_user": "Nome utente per la modalità RTSP Basic-Auth. Utilizzato solo quando la modalità di autenticazione è impostata su 'basic'.",
-              "frigate_idle_timeout": "Quanti secondi la sessione della telecamera Bosch rimane attiva dopo la disconnessione dell'ultimo registratore. La sessione viene mantenuta per riconnessioni immediate. Predefinito: 30. Impostare a 0 per chiudere immediatamente quando nessun client è connesso.",
+              "frigate_idle_timeout": "Quanti secondi la sessione della telecamera Bosch rimane attiva dopo la disconnessione dell'ultimo registratore. La sessione viene mantenuta per riconnessioni immediate. Predefinito: 60. Impostare a 0 per chiudere immediatamente quando nessun client è connesso.",
               "frigate_max_connections": "Numero massimo di connessioni registratore simultanee per il front-door della telecamera. Le connessioni oltre questo limite vengono rifiutate immediatamente. Predefinito: 8. Aumentare se si hanno molti sub-stream o visualizzatori simultanei; ridurre per diminuire il carico sull'host HA."
             }
           },
@@ -397,7 +398,8 @@
       "invalid_ip_address": "Indirizzo IP non valido — inserire un indirizzo IPv4 o IPv6 valido.",
       "invalid_ip_allowlist": "Voce allowlist non valida: {invalid_allowlist_token} — usare indirizzi IP o intervalli CIDR separati da virgola (es. 192.168.1.0/24).",
       "invalid_cloud_api_override": "L'URL API fotocamera personalizzato deve iniziare con https://",
-      "invalid_webhook_url": "L'URL webhook deve iniziare con http:// o https://"
+      "invalid_webhook_url": "L'URL webhook deve iniziare con http:// o https://",
+      "wrong_account": "Questo accesso appartiene a un account Bosch diverso da quello con cui è stata configurata l'integrazione. Accedi con l'account originale oppure rimuovi l'integrazione e aggiungila di nuovo con il nuovo account."
     },
     "abort": {
       "migration_started": "Migrazione avviata — completare il flusso Riconfigura nella card dell'integrazione."

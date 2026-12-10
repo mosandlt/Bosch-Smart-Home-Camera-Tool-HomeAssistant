@@ -31,6 +31,7 @@ TO_REDACT = {
     "refresh_token",
     "access_token",
     "id_token",
+    "account_id",
     # FCM / Firebase secrets — async_redact_data walks dicts recursively, so
     # these top-level keys cover the nested fcm_credentials.* substructures.
     "fcm_token",

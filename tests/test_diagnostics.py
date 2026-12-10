@@ -66,6 +66,7 @@ async def test_diagnostics_redacts_nested_fcm_credentials(
         data={
             "bearer_token": "sensitive_bearer",
             "refresh_token": "sensitive_refresh",
+            "account_id": "sensitive_account_hash",
             "fcm_credentials": {
                 "fcm": {
                     "installation": {"token": "jwt_secret"},
@@ -101,6 +102,7 @@ async def test_diagnostics_redacts_nested_fcm_credentials(
     for leaked in (
         "sensitive_bearer",
         "sensitive_refresh",
+        "sensitive_account_hash",
         "jwt_secret",
         "fcm_token_secret",
         "gcm_secret",
