@@ -9,6 +9,7 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ### Changed
 
+- **Network connections now go through Home Assistant's shared HTTP client.** Bosch cloud and Smart Home Controller requests no longer open their own private connection pools, and the SMB upload timeout no longer changes a process-wide socket setting that could affect other integrations. Certificate checks are unchanged.
 - **Re-login and reconfigure now refuse a different Bosch account.** Signing in with another account during reauthentication, reconfigure, manual login or the options re-login is rejected with a "wrong account" message instead of silently swapping the credentials. Existing setups keep working: the account is recognised from the stored login on the first re-login and adopted if it cannot be determined.
 - **The README now documents every option and all actions.** The options reference lists each setting with its default and allowed range, and corrected values (binary sensors stay ON 90 s by default, pre-roll 1–60 s).
 - **Help text corrected.** The external-recorder idle timeout help now shows the real default of 60 s, and the stream connection type help no longer marks `auto` as recommended while the default is `local`.

@@ -62,7 +62,7 @@ from .const import (
     TIMEOUT_RECORDER_SEGMENT_PROBE,
 )
 from .ldi_local import ldi_serviceable
-from .smb import _safe_name
+from .smb import _safe_name, locked_register_session
 from .time_utils import parse_bosch_timestamp
 
 if TYPE_CHECKING:  # pragma: no cover — only for type hints
@@ -2468,7 +2468,9 @@ def _upload_smb(
         _LOGGER.debug("NVR drain (smb): smb_server is empty — skip")
         return False
     try:
-        register_session(server, username=username, password=password)
+        locked_register_session(
+            register_session, server, username=username, password=password
+        )
     except Exception as err:
         _LOGGER.warning("NVR drain (smb): session to %s failed: %s", server, err)
         return False
@@ -2837,7 +2839,9 @@ def _sync_nvr_cleanup_smb(coordinator: BoschCameraCoordinator) -> None:
     if not server or not share or retention_days <= 0:
         return
     try:
-        register_session(server, username=username, password=password)
+        locked_register_session(
+            register_session, server, username=username, password=password
+        )
     except Exception as err:
         _LOGGER.warning("NVR cleanup (smb): session to %s failed: %s", server, err)
         return

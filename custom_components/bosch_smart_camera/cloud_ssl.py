@@ -31,8 +31,8 @@ from contextlib import asynccontextmanager
 from typing import Any, cast
 
 import aiohttp
-from homeassistant.const import EVENT_HOMEASSISTANT_CLOSE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 # Bosch "Video CA 2A" intermediate CA, issued by the private "Bosch ST Root CA".
 # Extracted from the live residential.cbs.boschsecurity.com certificate chain.
@@ -81,8 +81,6 @@ nvQ8Em1LhUA=
 
 _SSL_CONTEXT: ssl.SSLContext | None = None
 _SSL_CONTEXT_LOCK: asyncio.Lock | None = None
-_SESSION_DATA_KEY = "bosch_shc_camera_cloud_session"
-_SESSION_LOCK: asyncio.Lock | None = None
 
 
 def _build_ssl_context() -> ssl.SSLContext:
@@ -115,55 +113,75 @@ async def async_get_bosch_cloud_ssl_context(hass: HomeAssistant) -> ssl.SSLConte
     return _SSL_CONTEXT
 
 
+class BoschCloudSession:
+    """Thin per-request-TLS view of Home Assistant's shared client session.
+
+    Wraps ``async_get_clientsession(hass)`` (HA owns the session, connector
+    pool and shutdown cleanup) and injects the pinned-Bosch-CA SSL context as
+    the per-request ``ssl=`` argument. aiohttp keys its connection pool on the
+    SSLContext, so these connections never mix with other integrations'. A
+    caller-supplied ``ssl=`` is respected. Certificate verification is never
+    weakened. Only the request verbs this integration uses are exposed; it
+    deliberately has no ``close()`` (HA owns the session).
+    """
+
+    __slots__ = ("_session", "_ssl")
+
+    def __init__(self, session: aiohttp.ClientSession, ssl_context: ssl.SSLContext):
+        self._session = session
+        self._ssl = ssl_context
+
+    @property
+    def closed(self) -> bool:
+        return self._session.closed
+
+    def request(self, method: str, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.request(method, url, **kwargs)
+
+    def get(self, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.get(url, **kwargs)
+
+    def post(self, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.post(url, **kwargs)
+
+    def put(self, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.put(url, **kwargs)
+
+    def patch(self, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.patch(url, **kwargs)
+
+    def delete(self, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.delete(url, **kwargs)
+
+    def head(self, url: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("ssl", self._ssl)
+        return self._session.head(url, **kwargs)
+
+
 async def async_get_bosch_cloud_session(hass: HomeAssistant) -> aiohttp.ClientSession:
-    """Return a cached aiohttp session that verifies Bosch cloud TLS.
+    """Return HA's shared session, bound to the pinned Bosch cloud SSL context.
 
     Used for every Bosch internet-facing endpoint: the cloud REST API, the
-    OAuth / Keycloak token exchange, and the live video proxy. Replaces the
-    previous ``verify_ssl=False`` sessions that accepted any certificate
-    (GHSA-6qh5-x5m5-vj6v / CWE-295).
+    OAuth / Keycloak token exchange, and the live video proxy (replaced the
+    old ``verify_ssl=False`` sessions, GHSA-6qh5-x5m5-vj6v / CWE-295).
 
-    Mirrors the HA-Core-submission-prep tree's cloud_ssl.py: the cleanup
-    listener fires on ``EVENT_HOMEASSISTANT_CLOSE`` (matching Core's own
-    ``aiohttp_client.py`` session/connector cleanup, which also listens on
-    CLOSE, the last shutdown event -- fires after STOP and FINAL_WRITE), not
-    the earlier ``EVENT_HOMEASSISTANT_STOP``, so this session isn't torn down
-    while other integrations' stop-phase cleanup may still need it. Core's
-    ``async_create_clientsession`` still can't be used directly here: its
-    connector has no extension point for a pinned custom CA
-    (``BOSCH_CLOUD_CA_PEM``), see the Core-tree's ``quality_scale.yaml`` for
-    the full research.
+    inject-websession: the integration no longer builds or closes its own
+    ``ClientSession``/``TCPConnector``. The pinned CA context (built once off
+    the event loop) is passed per request via :class:`BoschCloudSession`.
+    The return is typed as ``ClientSession`` for the existing call sites; the
+    object only supports the request verbs listed on the wrapper.
     """
-    global _SESSION_LOCK
-    existing = cast("aiohttp.ClientSession | None", hass.data.get(_SESSION_DATA_KEY))
-    if existing is not None and not existing.closed:
-        return existing
-
-    # Lazily create the lock on first call (must be on the event loop).
-    if _SESSION_LOCK is None:
-        _SESSION_LOCK = asyncio.Lock()
-    async with _SESSION_LOCK:
-        # Double-check inside the lock: another coroutine may have already
-        # built and stored the session while we awaited the lock (HA starts
-        # camera/switch/light/sensor platforms concurrently at integration
-        # setup, so this is a realistic race, not just theoretical).
-        existing = cast(
-            "aiohttp.ClientSession | None", hass.data.get(_SESSION_DATA_KEY)
-        )
-        if existing is not None and not existing.closed:
-            return existing
-
-        ssl_context = await async_get_bosch_cloud_ssl_context(hass)
-        connector = aiohttp.TCPConnector(ssl=ssl_context)
-        session = aiohttp.ClientSession(connector=connector)
-        hass.data[_SESSION_DATA_KEY] = session
-
-        async def _close_session(_event: Any) -> None:
-            if not session.closed:
-                await session.close()
-
-        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_CLOSE, _close_session)
-        return session
+    ssl_context = await async_get_bosch_cloud_ssl_context(hass)
+    return cast(
+        "aiohttp.ClientSession",
+        BoschCloudSession(async_get_clientsession(hass), ssl_context),
+    )
 
 
 @asynccontextmanager
@@ -172,8 +190,8 @@ async def async_bosch_cloud_session_cm(
 ) -> AsyncIterator[aiohttp.ClientSession]:
     """Yield the shared Bosch cloud session as an async CM that does NOT close it.
 
-    The session from :func:`async_get_bosch_cloud_session` is process-wide and
-    closed once on ``EVENT_HOMEASSISTANT_STOP``. Hot paths that used to do
+    The session from :func:`async_get_bosch_cloud_session` is HA's shared
+    session (never closed by this integration). Hot paths that used to do
     ``async with aiohttp.ClientSession(connector=TCPConnector(ssl=...)) as
     session:`` — opening a fresh TCP+TLS connection on every poll/heartbeat —
     switch to ``async with async_bosch_cloud_session_cm(hass) as session:`` with

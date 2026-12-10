@@ -1569,27 +1569,6 @@ async def _async_cancel_coordinator_tasks(coord: "BoschCameraCoordinator") -> No
             _LOGGER.debug("go2rtc session detach on unload raised: %s", err)
     if hasattr(coord, "go2rtc_session"):
         coord.go2rtc_session = None
-    # Close the SHC local-mTLS session + connector (shc.py's
-    # async_shc_request) — a persistent pair reused across calls.
-    # Privately owned by this coordinator (mutual-TLS to the LAN SHC, not
-    # HA's shared connector), so both a real `.close()` here (unlike the
-    # HA-managed go2rtc session above).
-    shc_session = getattr(coord, "shc_session", None)
-    if shc_session is not None and not shc_session.closed:
-        try:
-            await shc_session.close()
-        except Exception as err:
-            _LOGGER.debug("SHC session close on unload raised: %s", err)
-    shc_connector = getattr(coord, "shc_connector", None)
-    if shc_connector is not None and not shc_connector.closed:
-        try:
-            await shc_connector.close()
-        except Exception as err:
-            _LOGGER.debug("SHC connector close on unload raised: %s", err)
-    if hasattr(coord, "shc_session"):
-        coord.shc_session = None
-    if hasattr(coord, "shc_connector"):
-        coord.shc_connector = None
     # Mark teardown done BEFORE returning so any straggler call to
     # _get_go2rtc_session that races this function (e.g. a live frontend
     # stream_source() request landing in the gap between this call and

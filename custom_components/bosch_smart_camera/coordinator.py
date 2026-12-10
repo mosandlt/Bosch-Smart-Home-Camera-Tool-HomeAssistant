@@ -376,9 +376,6 @@ class BoschCameraCoordinator(
     # Lazily created by switch.py / shc.py (annotation-only: may be unset).
     audio_detection_locks: dict[str, asyncio.Lock]
     panic_alarm_cache: dict[str, bool]
-    shc_connector: aiohttp.TCPConnector | None
-    shc_connector_key: tuple[Any, ...]
-    shc_session: aiohttp.ClientSession | None
     last_topdown_brightness: dict[str, dict[str, Any]]
     stream_worker_dispatch_pending: set[str]
     stream_log_listener: logging.Handler | None

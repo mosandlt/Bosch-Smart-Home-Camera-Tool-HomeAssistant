@@ -150,35 +150,38 @@ rules:
   # Platinum
   async-dependency:
     status: done
-    comment: All requests imports removed; HTTP via aiohttp (auth_utils.async_digest_request) and stdlib urllib (sync cloud downloads). Verified 2026-05-12.
+    comment: >-
+      No `requests`; HTTP is aiohttp (HA shared session; digest auth via
+      auth_utils.async_digest_request). Truthful status of the remaining
+      blocking libraries: `smbprotocol`/`smbclient` and stdlib `ftplib` are
+      synchronous-only and are NOT native async -- every call is wrapped in
+      `hass.async_add_executor_job` (smb.py sync_smb_upload/cleanup from
+      fcm.py/coordinator.py, recorder.py drain + NVR cleanup, media_source.py
+      browse/serve), verified by grep 2026-12-10. smbprotocol is an optional
+      dependency (Repairs issue when missing but needed). Timeouts are per
+      connection, not process-global (no `socket.setdefaulttimeout`):
+      `register_session(connection_timeout=)` bounds only TCP connect + SMB
+      negotiate (smbprotocol returns the socket to blocking mode afterwards, so a
+      NAS stalling in login or mid-transfer is not bounded by it; the caller's
+      `asyncio.wait_for` abandons but does not free the executor thread);
+      `ftplib.FTP(timeout=)` and urllib `timeout=` are per call.
   inject-websession:
     status: done
     comment: >-
-      2026-08-04 audit found 3 real fresh-per-call `aiohttp.ClientSession()`
-      sites (shc.py's local-mTLS SHC request, coordinator.py's `_rcp_session`
-      Bosch cloud-proxy RCP handshake, go2rtc_client.py) — none used HA's
-      injected/pooled session, each opened a new TCP+TLS connection per
-      call. Fixed: go2rtc_client.py's session now built via
-      `aiohttp_client.async_create_clientsession(hass, ...)` (HA's own
-      shared connector, torn down via `.detach()` not `.close()` on unload
-      so it doesn't kill the pool for other integrations still using it).
-      coordinator.py's `_rcp_session` now routes through cloud_ssl.py's
-      `async_bosch_cloud_session_cm` (the same cached Bosch-cloud singleton
-      described below) instead of opening its own raw session. shc.py's
-      session needs per-camera-SHC mutual-TLS (client cert+key) which HA's
-      shared session can't express — now a long-lived, coordinator-cached
-      session+connector pair (built once, reused, explicitly closed on
-      unload/HA-stop) instead of one per call.
-      `cloud_ssl.py:158`'s `aiohttp.ClientSession(connector=connector)` was
-      a FALSE POSITIVE in the initial grep-based audit — it's already a
-      correctly cached hass.data-keyed singleton (see
-      `async_get_bosch_cloud_session`'s own docstring), built once and
-      reused via `async_bosch_cloud_session_cm`, closed on
-      EVENT_HOMEASSISTANT_CLOSE; it can't use `async_create_clientsession`
-      directly because HA's connector has no extension point for the
-      pinned Bosch cloud CA cert. All 4 originally-flagged sites now either
-      use HA's injected session or are a long-lived, HA-lifecycle-tied,
-      documented exception — none mint a session per call anymore.
+      The integration builds no `aiohttp.ClientSession`/`TCPConnector` of its
+      own. Bosch cloud traffic (cloud_ssl.py) uses HA's shared session
+      (`async_get_clientsession(hass)`) and passes the pinned Bosch-CA SSLContext
+      PER REQUEST (`ssl=`) via a thin wrapper (`BoschCloudSession`); the SHC
+      local mutual-TLS API (shc.py) likewise uses the shared session with its
+      pinned client-cert context per request. aiohttp keys its connection
+      pool on the SSLContext, so these connections never mix with other
+      integrations'. Contexts are built in the executor and cached. Certificate
+      verification is unchanged (pinned CA / pinned SHC cert, never disabled).
+      go2rtc_client.py uses `async_create_clientsession` (detached, not
+      closed, on unload); LAN-camera calls use `async_get_clientsession(
+      verify_ssl=False)` (self-signed device certs, local-network exception).
+      Not feasible via HA helpers alone: a session-level custom CA (HA's
+      connector has no extension point) -- solved with per-request `ssl=`.
   strict-typing:
     status: done
     comment: pyproject.toml mypy --strict configured; 0 errors across 24 source files (was 593 baseline). ~80 targeted # type: ignore for HA-stub gaps. Verified 2026-05-12.

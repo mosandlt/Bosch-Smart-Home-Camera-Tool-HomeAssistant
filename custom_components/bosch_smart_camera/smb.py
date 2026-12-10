@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import os
-import socket
 import ssl
 import threading
 import time
@@ -293,32 +292,27 @@ def sync_local_save(
 
 # ── SMB/NAS upload (runs in executor thread) ──────────────────────────────────
 
-# Bounds every blocking smbclient/smbprotocol socket op during the actual
-# transfer loop below (separate from the 10s connection-setup timeout used for
-# register_session). smbprotocol has no per-call timeout parameter of its own
-# — it relies on the stdlib socket module's default timeout — so this is the
-# only lever available short of a hard executor-thread kill (which Python
-# cannot do). The caller (fcm.py async_handle_fcm_push) wraps this whole
-# executor job in `asyncio.wait_for(..., timeout=30.0)`, but that only
-# abandons the *await* — it cannot stop the underlying thread, so a hang here
-# without its own socket timeout would leak the thread forever. This timeout
-# is deliberately shorter than that 30s so a hung op fails and unwinds via the
-# normal per-transfer try/except *before* the outer wait_for gives up — the
-# outer wait_for is now just a safety margin, not the real cutoff.
-_SMB_TRANSFER_TIMEOUT = 20.0
+# Connection-setup bound for register_session(): passed per connection as
+# `connection_timeout=` (smbprotocol's `Connection.connect(timeout=)`), so no
+# process-global state is touched. It bounds ONLY the TCP connect and the SMB
+# negotiate: smbprotocol puts its socket back into blocking mode afterwards, so
+# a NAS that stalls during login/session setup or mid-transfer is NOT bounded
+# by it. The async caller's `asyncio.wait_for(...)` (fcm.py) abandons the await
+# but does not free the executor thread; only the explicit `timeout=` on the
+# urllib clip/snapshot downloads below is bounded.
+_SMB_CONNECT_TIMEOUT = 10
 
-# socket.setdefaulttimeout() is PROCESS-GLOBAL, not per-thread — it affects
-# every new socket created anywhere in the process, on any thread, for as
-# long as it's set. Multiple cameras can each trigger a concurrent FCM push
-# (async_add_executor_job runs sync_smb_upload on HA's shared executor pool),
-# so without serialization two overlapping calls can race on the default:
-# thread B's `finally: socket.setdefaulttimeout(None)` can fire while thread
-# A is still mid-transfer, silently stripping A's timeout protection (or vice
-# versa for the register_session 10s window below). This lock makes the
-# whole "mutate default → do blocking I/O → restore default" span atomic
-# across threads so one call's cleanup can never undo another's in-flight
-# timeout.
-_SOCKET_TIMEOUT_LOCK = threading.Lock()
+# smbclient.register_session() has no locking around its connection cache, so
+# two threads registering the same server concurrently can create two
+# Connection objects; the second overwrites the cache entry and leaks the
+# first's socket + thread. Serialize ONLY the registration call.
+_SMB_REGISTER_LOCK = threading.Lock()
+
+
+def locked_register_session(register_session: Any, server: str, **kwargs: Any) -> Any:
+    """Call ``register_session(server, **kwargs)`` under a module-level lock."""
+    with _SMB_REGISTER_LOCK:
+        return register_session(server, **kwargs)
 
 
 def sync_smb_upload(
@@ -370,32 +364,21 @@ def sync_smb_upload(
         )
         return
 
-    # Held for the entire register_session()+transfer span below (see
-    # _SOCKET_TIMEOUT_LOCK docstring) — socket.setdefaulttimeout() is
-    # process-global, so a concurrent sync_smb_upload call for another
-    # camera must not be allowed to reset it out from under this one.
-    with _SOCKET_TIMEOUT_LOCK:
-        try:
-            socket.setdefaulttimeout(10)
-            try:
-                register_session(server, username=username, password=password)
-            finally:
-                socket.setdefaulttimeout(None)
-        except Exception as err:
-            _LOGGER.warning("SMB session to %s failed: %s", server, err)
-            return
+    try:
+        locked_register_session(
+            register_session,
+            server,
+            username=username,
+            password=password,
+            connection_timeout=_SMB_CONNECT_TIMEOUT,
+        )
+    except Exception as err:
+        _LOGGER.warning("SMB session to %s failed: %s", server, err)
+        return
 
-        # Bound the actual transfer below with its own socket timeout — see
-        # _SMB_TRANSFER_TIMEOUT docstring above. Explicit per-call `timeout=`
-        # kwargs on the urllib.request calls further down (clip downloads) take
-        # precedence over this default and are unaffected.
-        socket.setdefaulttimeout(_SMB_TRANSFER_TIMEOUT)
-        try:
-            _sync_smb_upload_events(
-                coordinator, data, token, prefetched_image, open_file, smb_stat, rename
-            )
-        finally:
-            socket.setdefaulttimeout(None)
+    _sync_smb_upload_events(
+        coordinator, data, token, prefetched_image, open_file, smb_stat, rename
+    )
 
 
 def _sync_smb_upload_events(
@@ -407,12 +390,7 @@ def _sync_smb_upload_events(
     smb_stat: Any,
     rename: Any,
 ) -> None:
-    """Per-event SMB transfer loop, run under _SMB_TRANSFER_TIMEOUT.
-
-    Split out of sync_smb_upload purely so the socket-timeout `try/finally`
-    scope (set right before this call) cleanly wraps only the actual transfer
-    work, not the session setup above it.
-    """
+    """Per-event SMB transfer loop (runs after the SMB session is registered)."""
     opts = coordinator.options
     server = opts.get("smb_server", "").strip()
     share = opts.get("smb_share", "").strip()
@@ -635,53 +613,47 @@ def sync_smb_cleanup(coordinator: BoschCameraCoordinator) -> None:
     ):
         return
 
-    # Held for the entire register_session()+walk span (see
-    # _SOCKET_TIMEOUT_LOCK docstring) — socket.setdefaulttimeout() is
-    # process-global; without this, a concurrent sync_smb_upload/other
-    # cleanup call's `finally: setdefaulttimeout(None)` could fire mid-walk
-    # here, stripping this call's timeout protection and leaving the
-    # (many blocking scandir/stat/remove calls) walk below unbounded — a
-    # network blip or unresponsive share could then hang the executor
-    # thread indefinitely.
-    with _SOCKET_TIMEOUT_LOCK:
+    try:
+        locked_register_session(
+            register_session,
+            server,
+            username=username,
+            password=password,
+            connection_timeout=_SMB_CONNECT_TIMEOUT,
+        )
+    except Exception as err:
+        _LOGGER.warning("SMB cleanup: session to %s failed: %s", server, err)
+        return
+
+    cutoff = time.time() - retention_days * 86400
+    root = f"\\\\{server}\\{share}\\{base_path}"
+    nvr_dir_name = nvr_sub.replace("/", "\\").split("\\")[0] if nvr_sub else ""
+    deleted = 0
+
+    def _walk_and_delete(path: str, *, is_root: bool) -> None:
+        nonlocal deleted
         try:
-            socket.setdefaulttimeout(10)
-            try:
-                register_session(server, username=username, password=password)
-            finally:
-                socket.setdefaulttimeout(None)
-        except Exception as err:
-            _LOGGER.warning("SMB cleanup: session to %s failed: %s", server, err)
+            entries = list(scandir(path))
+        except Exception:
             return
+        for entry in entries:
+            if is_root and nvr_dir_name and entry.name == nvr_dir_name:
+                continue
+            full = f"{path}\\{entry.name}"
+            if entry.is_dir():
+                _walk_and_delete(full, is_root=False)
+            else:
+                try:
+                    st = smb_stat(full)
+                    if st.st_mtime < cutoff:
+                        remove(full)
+                        deleted += 1
+                        _LOGGER.debug("SMB cleanup: deleted %s", entry.name)
+                except Exception as err:
+                    _LOGGER.debug("SMB cleanup: error on %s: %s", entry.name, err)
 
-        cutoff = time.time() - retention_days * 86400
-        root = f"\\\\{server}\\{share}\\{base_path}"
-        nvr_dir_name = nvr_sub.replace("/", "\\").split("\\")[0] if nvr_sub else ""
-        deleted = 0
+    _walk_and_delete(root, is_root=True)
 
-        def _walk_and_delete(path: str, *, is_root: bool) -> None:
-            nonlocal deleted
-            try:
-                entries = list(scandir(path))
-            except Exception:
-                return
-            for entry in entries:
-                if is_root and nvr_dir_name and entry.name == nvr_dir_name:
-                    continue
-                full = f"{path}\\{entry.name}"
-                if entry.is_dir():
-                    _walk_and_delete(full, is_root=False)
-                else:
-                    try:
-                        st = smb_stat(full)
-                        if st.st_mtime < cutoff:
-                            remove(full)
-                            deleted += 1
-                            _LOGGER.debug("SMB cleanup: deleted %s", entry.name)
-                    except Exception as err:
-                        _LOGGER.debug("SMB cleanup: error on %s: %s", entry.name, err)
-
-        _walk_and_delete(root, is_root=True)
     if deleted:
         _LOGGER.info(
             "SMB cleanup: deleted %d file(s) older than %d days from %s",

@@ -700,6 +700,33 @@ def _make_hass(go2rtc_entries=None):
     return hass
 
 
+@pytest.fixture(autouse=True)
+def _cloud_session_uses_patched_client_session():
+    """Many tests here stub the stub-hass cloud session by patching
+    ``aiohttp.ClientSession``. The integration now takes HA's shared session
+    (``async_get_clientsession``); resolve it to that same patched class so
+    the stubs keep intercepting the cloud calls (the wrapper still injects the
+    pinned ssl= per request)."""
+
+    created: list[Any] = []
+
+    def _resolve(_hass: Any) -> Any:
+        session = aiohttp.ClientSession()
+        created.append(session)
+        return session
+
+    with patch(
+        "custom_components.bosch_smart_camera.cloud_ssl.async_get_clientsession",
+        side_effect=_resolve,
+    ):
+        yield
+    for session in created:
+        # Real sessions: release the connector without awaiting (sync teardown)
+        # so no ResourceWarning leaks. Patched stubs have no detach().
+        if isinstance(session, aiohttp.ClientSession) and not session.closed:
+            session.detach()
+
+
 class TestGo2rtcAutoCreate:
     @pytest.mark.asyncio
     async def test_no_existing_entry_triggers_flow_init(self):
@@ -19461,25 +19488,15 @@ class TestCancelCoordinatorTasksExceptions:
 
 
 class TestShcSessionTeardown:
-    """inject-websession gap (closed 2026-08-04): shc.py's async_shc_request
-    now reuses a persistent aiohttp.ClientSession (paired with the existing
-    persistent TCPConnector) across calls instead of opening a fresh one
-    per request. Since this session is privately owned (mutual-TLS to the
-    LAN SHC, not HA's shared connector), teardown must actually close()
-    both the session and the connector — unlike the go2rtc session above,
-    which must only ever detach()."""
+    """inject-websession: the integration no longer owns an SHC session or
+    connector (HA's shared session is used, SSL context passed per request),
+    so teardown has nothing SHC-related to close."""
 
     @pytest.mark.asyncio
-    async def test_shc_session_and_connector_closed_on_teardown(self):
+    async def test_teardown_does_not_touch_shc_session_attrs(self):
         from custom_components.bosch_smart_camera import _async_cancel_coordinator_tasks
 
-        shc_session = MagicMock()
-        shc_session.closed = False
-        shc_session.close = AsyncMock()
-        shc_connector = MagicMock()
-        shc_connector.closed = False
-        shc_connector.close = AsyncMock()
-        coord = _make_cancel_coord(shc_session=shc_session, shc_connector=shc_connector)
+        coord = _make_cancel_coord()
 
         with (
             patch(f"{MODULE}.nvr_recorder.stop_all", AsyncMock()),
@@ -19488,74 +19505,8 @@ class TestShcSessionTeardown:
         ):
             await _async_cancel_coordinator_tasks(coord)
 
-        shc_session.close.assert_awaited_once()
-        shc_connector.close.assert_awaited_once()
-        assert coord.shc_session is None
-        assert coord.shc_connector is None
-
-    @pytest.mark.asyncio
-    async def test_shc_session_already_closed_not_double_closed(self):
-        from custom_components.bosch_smart_camera import _async_cancel_coordinator_tasks
-
-        shc_session = MagicMock()
-        shc_session.closed = True
-        shc_session.close = AsyncMock()
-        shc_connector = MagicMock()
-        shc_connector.closed = True
-        shc_connector.close = AsyncMock()
-        coord = _make_cancel_coord(shc_session=shc_session, shc_connector=shc_connector)
-
-        with (
-            patch(f"{MODULE}.nvr_recorder.stop_all", AsyncMock()),
-            patch(f"{MODULE}.stop_all_proxies"),
-            patch("asyncio.gather", AsyncMock(return_value=[])),
-        ):
-            await _async_cancel_coordinator_tasks(coord)
-
-        shc_session.close.assert_not_awaited()
-        shc_connector.close.assert_not_awaited()
-        assert coord.shc_session is None
-        assert coord.shc_connector is None
-
-    @pytest.mark.asyncio
-    async def test_shc_session_and_connector_close_exceptions_swallowed(self):
-        from custom_components.bosch_smart_camera import _async_cancel_coordinator_tasks
-
-        shc_session = MagicMock()
-        shc_session.closed = False
-        shc_session.close = AsyncMock(side_effect=RuntimeError("session boom"))
-        shc_connector = MagicMock()
-        shc_connector.closed = False
-        shc_connector.close = AsyncMock(side_effect=RuntimeError("connector boom"))
-        coord = _make_cancel_coord(shc_session=shc_session, shc_connector=shc_connector)
-
-        with (
-            patch(f"{MODULE}.nvr_recorder.stop_all", AsyncMock()),
-            patch(f"{MODULE}.stop_all_proxies"),
-            patch("asyncio.gather", AsyncMock(return_value=[])),
-        ):
-            await _async_cancel_coordinator_tasks(coord)  # must not raise
-
-        shc_session.close.assert_awaited_once()
-        shc_connector.close.assert_awaited_once()
-        assert coord.shc_session is None
-        assert coord.shc_connector is None
-
-    @pytest.mark.asyncio
-    async def test_no_shc_session_teardown_is_noop(self):
-        """SimpleNamespace test doubles predating this attribute, or a
-        coordinator that never called async_shc_request, must tear down
-        cleanly via the `getattr` guard, no AttributeError."""
-        from custom_components.bosch_smart_camera import _async_cancel_coordinator_tasks
-
-        coord = _make_cancel_coord()  # no shc_session/shc_connector attrs
-
-        with (
-            patch(f"{MODULE}.nvr_recorder.stop_all", AsyncMock()),
-            patch(f"{MODULE}.stop_all_proxies"),
-            patch("asyncio.gather", AsyncMock(return_value=[])),
-        ):
-            await _async_cancel_coordinator_tasks(coord)  # must not raise
+        assert not hasattr(coord, "shc_session")
+        assert not hasattr(coord, "shc_connector")
 
 
 class TestGo2rtcSessionPooling:
@@ -26043,27 +25994,23 @@ class TestLiveConnectionSessionPooling:
         resp = _put_resp(404, "not found")
         session_mock = _make_session_sprint_kd(resp)
 
-        created = []
-
-        def _fake_session_ctor(*a, **kw):
-            created.append(1)
-            session_mock.closed = False
-            return session_mock
-
         with (
-            patch("aiohttp.TCPConnector", return_value=MagicMock()),
-            patch("aiohttp.ClientSession", side_effect=_fake_session_ctor),
+            patch(
+                "custom_components.bosch_smart_camera.cloud_ssl.async_get_clientsession",
+                return_value=session_mock,
+            ) as get_shared,
+            patch("aiohttp.TCPConnector") as new_conn,
+            patch("aiohttp.ClientSession") as new_sess,
         ):
             await try_live_connection_inner(coord, CAM_A)
             await try_live_connection_inner(coord, CAM_A)
 
-        assert len(created) == 1, (
-            f"Expected exactly 1 pooled aiohttp.ClientSession across 2 "
-            f"try_live_connection_inner calls sharing the same hass, got "
-            f"{len(created)} — cloud session pooling regressed"
-        )
-        # The pooled session must survive both calls, not be closed after
-        # either one (see TestErrorPaths.test_session_not_closed_on_*).
+        # inject-websession: HA's shared session is used; the integration
+        # never constructs its own ClientSession/TCPConnector.
+        assert get_shared.call_count == 2
+        new_sess.assert_not_called()
+        new_conn.assert_not_called()
+        # The shared session must never be closed by the integration.
         session_mock.close.assert_not_awaited()
 
 

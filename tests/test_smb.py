@@ -34,6 +34,7 @@ import ssl
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -759,75 +760,132 @@ class TestSyncSmbUploadEarlyExits:
         fake_smb.stat = MagicMock(side_effect=OSError)
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
-                sync_smb_upload(coord, {}, "tok")  # must not raise
+            sync_smb_upload(coord, {}, "tok")  # must not raise
 
 
-class TestSmbTransferSocketTimeout:
-    """Regression: the actual file-transfer loop must run under its own
-    socket timeout (_SMB_TRANSFER_TIMEOUT), separate from the 10s
-    connection-setup timeout — see docs/stream-perf-stability-refactor-plan.md
-    Phase 2 point 9 (smb.py ~287-295: a hung open_file()/write() previously
-    had no timeout at all and could block the executor thread forever)."""
+class TestSmbNoGlobalSocketTimeout:
+    """Regression (platinum audit): sync_smb_upload must not mutate the
+    process-wide socket default timeout. The connect bound is passed per
+    connection as register_session(connection_timeout=...)."""
 
-    def test_transfer_wrapped_in_its_own_socket_timeout(self):
-        """setdefaulttimeout sequence must be: 10 (connect) -> None -> the
-        transfer timeout -> None (final reset), even on a fully successful
-        upload with no errors."""
+    def test_connect_timeout_passed_per_connection_no_global_mutation(self):
+        import socket
+
         from custom_components.bosch_smart_camera import smb
         from custom_components.bosch_smart_camera.smb import sync_smb_upload
 
         coord = _smb_upload_coord()
         ev = _smb_event()
         data = {CAM_ID: {"info": {"title": "Terrasse"}, "events": [ev]}}
-
         fake_smb = _fake_smb()
-        calls: list[float | None] = []
 
+        assert not hasattr(smb, "socket")
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch.object(
-                smb.socket,
-                "setdefaulttimeout",
-                side_effect=lambda v=None: calls.append(v),
-            ),
+            patch.object(socket, "setdefaulttimeout") as set_default,
             patch(f"{MODULE}._http_get", return_value=(200, b"DATA")),
         ):
             sync_smb_upload(coord, data, "tok")
 
-        assert calls == [10, None, smb._SMB_TRANSFER_TIMEOUT, None]
+        set_default.assert_not_called()
+        assert (
+            fake_smb.register_session.call_args.kwargs["connection_timeout"]
+            == smb._SMB_CONNECT_TIMEOUT
+        )
 
-    def test_transfer_timeout_reset_even_when_transfer_raises(self):
-        """A hard failure inside the transfer loop must still reset the
-        socket default timeout afterward (no leaked global state for the
-        next executor job on the same thread)."""
+    def test_cleanup_also_uses_per_connection_timeout(self):
+        import socket
+
         from custom_components.bosch_smart_camera import smb
-        from custom_components.bosch_smart_camera.smb import sync_smb_upload
 
         coord = _smb_upload_coord()
+        coord.options["smb_retention_days"] = 7
         fake_smb = _fake_smb()
-        calls: list[float | None] = []
-
+        fake_smb.scandir = MagicMock(return_value=[])
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch.object(
-                smb.socket,
-                "setdefaulttimeout",
-                side_effect=lambda v=None: calls.append(v),
-            ),
-            patch.object(
-                smb,
-                "_sync_smb_upload_events",
-                side_effect=TimeoutError("simulated hung NAS write"),
-            ),
+            patch.object(socket, "setdefaulttimeout") as set_default,
         ):
-            with pytest.raises(TimeoutError):
-                sync_smb_upload(coord, {}, "tok")
+            smb.sync_smb_cleanup(coord)
+        set_default.assert_not_called()
+        fake_smb.register_session.assert_called_once()
+        assert (
+            fake_smb.register_session.call_args.kwargs["connection_timeout"]
+            == smb._SMB_CONNECT_TIMEOUT
+        )
 
-        # Final call must be the reset back to None, regardless of the
-        # exception raised inside the transfer loop.
-        assert calls[-1] is None
-        assert smb._SMB_TRANSFER_TIMEOUT in calls
+    def test_upload_session_setup_failure_skips_transfer(self):
+        """A register_session failure returns without running the transfer loop."""
+        from custom_components.bosch_smart_camera import smb
+
+        coord = _smb_upload_coord()
+        data = {CAM_ID: {"info": {"title": "Terrasse"}, "events": [_smb_event()]}}
+        fake_smb = _fake_smb()
+        fake_smb.register_session.side_effect = OSError("login stalled")
+        with (
+            patch.dict(sys.modules, {"smbclient": fake_smb}),
+            patch(f"{MODULE}._sync_smb_upload_events") as events,
+            patch(f"{MODULE}._http_get") as http_get,
+        ):
+            smb.sync_smb_upload(coord, data, "tok")
+        events.assert_not_called()
+        http_get.assert_not_called()
+        fake_smb.open_file.assert_not_called()
+
+
+class TestRegisterSessionSerialized:
+    """Regression: smbclient.register_session() has no locking around its
+    connection cache (smbclient/_pool.py), so concurrent registrations could
+    create two Connection objects and leak the first. All register_session
+    calls go through smb.locked_register_session."""
+
+    def test_concurrent_registrations_never_overlap(self):
+        import threading
+        import time
+
+        from custom_components.bosch_smart_camera import smb
+
+        state = {"active": 0, "max": 0}
+        guard = threading.Lock()
+
+        def fake_register(server, **kwargs):
+            with guard:
+                state["active"] += 1
+                state["max"] = max(state["max"], state["active"])
+            time.sleep(0.02)
+            with guard:
+                state["active"] -= 1
+
+        threads = [
+            threading.Thread(
+                target=smb.locked_register_session,
+                args=(fake_register, "192.0.2.1"),
+                kwargs={"username": "u", "password": "p"},
+            )
+            for _ in range(6)
+        ]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert state["max"] == 1
+
+    def test_upload_and_cleanup_use_locked_helper(self):
+        from custom_components.bosch_smart_camera import smb
+
+        coord = _smb_upload_coord()
+        coord.options["smb_retention_days"] = 7
+        fake_smb = _fake_smb()
+        with (
+            patch.dict(sys.modules, {"smbclient": fake_smb}),
+            patch(
+                f"{MODULE}.locked_register_session", side_effect=OSError("x")
+            ) as locked,
+        ):
+            smb.sync_smb_upload(coord, {}, "tok")
+            smb.sync_smb_cleanup(coord)
+        assert locked.call_count == 2
+        fake_smb.register_session.assert_not_called()
 
 
 class TestEnableToggleGuards:
@@ -934,7 +992,7 @@ class TestSyncSmbUploadMainLoop:
         }
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 with patch(f"{MODULE}.smb_makedirs"):
                     with patch(URLOPEN, return_value=resp):
                         sync_smb_upload(coord, data, "tok")
@@ -974,7 +1032,7 @@ class TestSyncSmbUploadMainLoop:
         }
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 with patch(f"{MODULE}.smb_makedirs"):
                     sync_smb_upload(coord, data, "tok")
 
@@ -1004,7 +1062,7 @@ class TestSyncSmbUploadMainLoop:
         }
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 sync_smb_upload(coord, data, "tok")
 
         fake_smb.open_file.assert_not_called()
@@ -1022,7 +1080,6 @@ class TestSmbMkdirError:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs", side_effect=Exception("mkdir boom")),
             patch(URLOPEN) as mock_urlopen,
         ):
@@ -1054,7 +1111,6 @@ class TestSmbStatSkip:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN) as mock_urlopen,
         ):
@@ -1085,7 +1141,6 @@ class TestSmbSnapshotHttpBranches:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, return_value=resp),
         ):
@@ -1121,7 +1176,6 @@ class TestSmbSnapshotHttpBranches:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, side_effect=ConnectionError("link down")),
         ):
@@ -1162,7 +1216,6 @@ class TestSmbClipUpload:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, return_value=resp),
         ):
@@ -1191,7 +1244,6 @@ class TestSmbClipUpload:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, return_value=resp),
         ):
@@ -1226,7 +1278,6 @@ class TestSmbClipUpload:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(f"{MODULE}._bosch_ssl_ctx", return_value=ctx),
             patch(URLOPEN, return_value=resp) as mock_open,
@@ -1252,7 +1303,6 @@ class TestSmbClipUpload:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, return_value=resp),
         ):
@@ -1286,7 +1336,6 @@ class TestSmbClipUpload:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, return_value=resp),
         ):
@@ -1317,7 +1366,6 @@ class TestSmbClipUpload:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, side_effect=TimeoutError("read timeout")),
         ):
@@ -1347,7 +1395,6 @@ class TestSmbImageUrlSafetyGuard:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN) as mock_urlopen,
         ):
@@ -1375,7 +1422,6 @@ class TestSmbImageUrlSafetyGuard:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
             patch(f"{MODULE}.smb_makedirs"),
             patch(URLOPEN, return_value=_urlopen_resp(status=200, content=b"IMG")),
         ):
@@ -1523,7 +1569,7 @@ class TestSyncSmbCleanupEarlyExits:
         fake_smb.register_session.side_effect = Exception("connection refused")
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 sync_smb_cleanup(coord)  # must not raise
 
     def test_smbclient_import_error_returns_silently(self):
@@ -1616,7 +1662,7 @@ class TestWalkAndDeleteRetention:
         fake_smb.stat.return_value = old_stat
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 sync_smb_cleanup(coord)
 
         fake_smb.remove.assert_called_once()
@@ -1696,7 +1742,7 @@ class TestWalkAndDeleteRetention:
         fake_smb.stat.return_value = recent_stat
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 sync_smb_cleanup(coord)
 
         fake_smb.remove.assert_not_called()
@@ -1732,7 +1778,7 @@ class TestWalkAndDeleteRetention:
         fake_smb.scandir.side_effect = _scandir
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 sync_smb_cleanup(coord)
 
         # scandir called at least twice (root + subdir)
@@ -1783,7 +1829,6 @@ class TestWalkAndDeleteRecurseDeepDelete:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
         ):
             sync_smb_cleanup(coord)
 
@@ -1815,7 +1860,6 @@ class TestSmbCleanupScandirException:
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch(f"{MODULE}.socket"),
         ):
             # Must not raise
             sync_smb_cleanup(coord)
@@ -1877,7 +1921,7 @@ class TestSyncSmbCleanupNvrSubtreeExcluded:
         fake_smb.stat.return_value = old_stat
 
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
-            with patch(f"{MODULE}.socket"):
+            with nullcontext():
                 sync_smb_cleanup(coord)
 
         deleted_names = {

@@ -216,48 +216,24 @@ async def async_shc_request(
         _shc_mark_failure(coordinator)
         return None
 
-    # Reuse the connector AND the ClientSession across calls — avoids both a
-    # new TLS handshake per request and minting a fresh aiohttp.ClientSession
-    # object on every single request. Both are rebuilt together whenever the
-    # (cert_path, key_path) pair changes or either has been closed —
-    # `connector_owner=False` on the session (kept from before this fix)
-    # means the session's own close() never touches the connector, but the
-    # session itself is now long-lived like the connector, not per-call.
-    _connector_key = (shc_ip, cert_path, key_path)
-    _cached_conn: aiohttp.TCPConnector | None = getattr(
-        coordinator, "shc_connector", None
-    )
-    _cached_sess: aiohttp.ClientSession | None = getattr(
-        coordinator, "shc_session", None
-    )
-    if (
-        _cached_conn is None
-        or _cached_conn.closed
-        or getattr(coordinator, "shc_connector_key", None) != _connector_key
-        or _cached_sess is None
-        or _cached_sess.closed
-    ):
-        _cached_conn = aiohttp.TCPConnector(ssl=ctx)
-        _cached_sess = aiohttp.ClientSession(
-            connector=_cached_conn, connector_owner=False
-        )
-        coordinator.shc_connector = _cached_conn
-        coordinator.shc_connector_key = _connector_key
-        coordinator.shc_session = _cached_sess
+    # inject-websession: use HA's shared client session and pass the pinned
+    # mutual-TLS context PER REQUEST (aiohttp's connection pool keys include
+    # the SSLContext, so SHC connections never mix with other traffic).
+    session = async_get_clientsession(coordinator.hass)
 
     url = f"https://{shc_ip}:{SHC_PORT}/smarthome{path}"
     headers = {"api-version": "3.2", "Content-Type": "application/json"}
     try:
         async with asyncio.timeout(10):
             if method == "GET":
-                async with _cached_sess.get(url, headers=headers) as r:
+                async with session.get(url, headers=headers, ssl=ctx) as r:
                     if r.status == 200:
                         _shc_mark_success(coordinator)
                         return await r.json()  # type: ignore[no-any-return]
                     _LOGGER.debug("SHC GET %s -> HTTP %d", path, r.status)
                     _shc_mark_failure(coordinator)
             elif method == "PUT":
-                async with _cached_sess.put(url, json=body, headers=headers) as r:
+                async with session.put(url, json=body, headers=headers, ssl=ctx) as r:
                     _LOGGER.debug("SHC PUT %s -> HTTP %d", path, r.status)
                     if r.status in (200, 201, 204):
                         _shc_mark_success(coordinator)

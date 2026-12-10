@@ -3601,14 +3601,11 @@ async def async_send_alert(
             # underlying OS thread, which would otherwise keep running the
             # upload indefinitely on a hung NAS (thread leak, and a delayed
             # write could still land after a retry has already re-sent the
-            # same event). The real cutoff now happens inside sync_smb_upload
-            # itself via socket.setdefaulttimeout(_SMB_TRANSFER_TIMEOUT), which
-            # bounds every blocking smbclient/smbprotocol call in the transfer
-            # loop. This outer wait_for(timeout=30.0) is only a safety margin
-            # in case that inner bound is ever bypassed (e.g. a future
-            # smbclient version issuing calls outside the socket module) — it
-            # is deliberately longer than _SMB_TRANSFER_TIMEOUT so the inner
-            # timeout fires first under normal conditions.
+            # same event). sync_smb_upload only bounds the SMB connection
+            # setup (register_session connection_timeout=10); smbprotocol
+            # sockets are blocking after connect and urllib downloads carry
+            # their own explicit timeouts, so this outer wait_for(30s) is the
+            # abandon-the-await safety net for a hung transfer.
             await asyncio.wait_for(
                 coordinator.hass.async_add_executor_job(
                     sync_smb_upload,

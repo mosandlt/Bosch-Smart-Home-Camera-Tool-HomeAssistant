@@ -19,8 +19,8 @@ Seven focus areas, one class (or a small group of classes) each:
      ConfigEntryAuthFailed, never hangs, self-heals.
   5. Camera-removal race (`_purge_cam_id` vs. an in-flight fetch for the
      same cam_id).
-  6. SMB/FTP NVR-upload unreachable (smb.py `socket.setdefaulttimeout`
-     hardening, no executor-thread hang).
+  6. SMB/FTP NVR-upload unreachable (smb.py per-connection
+     `connection_timeout`, no process-global socket timeout).
 
 Test-double conventions (deliberately copied, not reinvented, from
 tests/test_init.py's SimpleNamespace-based coordinator stubs —
@@ -1041,32 +1041,26 @@ def _fake_smb_module() -> MagicMock:
 
 class TestSmbFtpUnreachableChaos:
     """The share is unreachable (dead NAS, wrong IP, network partition).
-    `socket.setdefaulttimeout` bounds every blocking smbclient call
-    (`_SMB_TRANSFER_TIMEOUT` hardening); the async caller
+    the connect is bounded per connection (`connection_timeout=`); the async caller
     (`hass.async_add_executor_job` wrapped in `asyncio.wait_for`, matching
     fcm.py's real call site) must never hang the event loop, and the
-    executor + socket-timeout global state must be clean for the very
+    executor must be clean for the very
     next upload attempt."""
 
-    def test_transfer_timeout_bounded_and_resets_socket_timeout(self) -> None:
-        """Direct (sync) reproduction of an unreachable-share hang: the
-        transfer loop raises TimeoutError, but `socket.setdefaulttimeout`
-        must still be reset to None afterward — no leaked global state for
-        the next executor job on the same thread."""
+    def test_transfer_fault_propagates_without_global_socket_state(self) -> None:
+        """A hard transfer fault must propagate and must never have touched
+        the process-wide socket default timeout (platinum audit: removed)."""
+        import socket
+
         from custom_components.bosch_smart_camera import smb
         from custom_components.bosch_smart_camera.smb import sync_smb_upload
 
         coord = _smb_coord()
         fake_smb = _fake_smb_module()
-        calls: list[float | None] = []
 
         with (
             patch.dict(sys.modules, {"smbclient": fake_smb}),
-            patch.object(
-                smb.socket,
-                "setdefaulttimeout",
-                side_effect=lambda v=None: calls.append(v),
-            ),
+            patch.object(socket, "setdefaulttimeout") as set_default,
             patch.object(
                 smb,
                 "_sync_smb_upload_events",
@@ -1076,10 +1070,7 @@ class TestSmbFtpUnreachableChaos:
             with pytest.raises(TimeoutError):
                 sync_smb_upload(coord, {}, "tok")
 
-        assert calls[-1] is None, (
-            "socket.setdefaulttimeout must reset even on a hard fault"
-        )
-        assert smb._SMB_TRANSFER_TIMEOUT in calls
+        set_default.assert_not_called()
 
     async def test_executor_wrapped_upload_never_hangs_event_loop_and_self_heals(self):
         """The REAL async call shape (mirrors fcm.py's
@@ -1124,8 +1115,7 @@ class TestSmbFtpUnreachableChaos:
 
         # Self-heal: a subsequent, healthy upload right after (empty event
         # list — trivially succeeds) must complete cleanly. Proves the
-        # failed executor-thread call didn't wedge the shared
-        # socket.setdefaulttimeout global state or the executor itself.
+        # failed executor-thread call didn't wedge the executor itself.
         with patch.dict(sys.modules, {"smbclient": fake_smb}):
             await asyncio.wait_for(
                 hass_stub.async_add_executor_job(

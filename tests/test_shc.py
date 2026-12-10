@@ -785,15 +785,18 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(coord, "GET", "/devices")
         assert result == devices
-        # inject-websession gap (closed 2026-08-04): the ClientSession is now
-        # cached on the coordinator across calls, not opened+closed per call.
-        assert coord.shc_session is mock_session
+        # inject-websession: HA's shared session is used and the pinned
+        # mutual-TLS context is passed per request (never a private session).
+        assert mock_session.get.call_args.kwargs["ssl"] is mock_ssl.return_value
+        assert not hasattr(coord, "shc_session")
 
     @pytest.mark.asyncio
     async def test_get_non200_marks_failure(self):
@@ -806,8 +809,10 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(coord, "GET", "/devices")
@@ -824,8 +829,10 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(
@@ -844,8 +851,10 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(coord, "PUT", "/path", {})
@@ -862,8 +871,10 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(coord, "GET", "/x")
@@ -880,8 +891,10 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(coord, "GET", "/x")
@@ -898,78 +911,49 @@ class TestAsyncShcRequest:
 
         with (
             patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=mock_session),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ),
         ):
             mock_ssl.return_value.load_cert_chain = MagicMock()
             result = await async_shc_request(coord, "GET", "/x")
         assert result is None
 
     @pytest.mark.asyncio
-    async def test_session_and_connector_reused_across_calls(self):
-        """inject-websession gap (closed 2026-08-04): a second call with the
-        same (cert_path, key_path) must reuse the cached ClientSession, not
-        open a fresh one."""
+    async def test_ssl_context_passed_per_request_and_no_session_built(self):
+        """inject-websession: the integration never builds its own
+        ClientSession/TCPConnector for the SHC; the SSL context travels with
+        each request (aiohttp pools connections per SSLContext)."""
         from custom_components.bosch_smart_camera.shc import async_shc_request
 
         coord = _stub_coord_round6()
         mock_session = MagicMock()
-        mock_session.closed = False
         mock_session.get.return_value = _mock_resp(200, {"ok": True})
-        mock_connector = MagicMock()
-        mock_connector.closed = False
-        created = []
-
-        def _fake_ctor(*_a, **_kw):
-            created.append(1)
-            return mock_session
+        mock_session.put.return_value = _mock_resp(200, {})
+        ctx = MagicMock()
 
         with (
-            patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector", return_value=mock_connector),
-            patch("aiohttp.ClientSession", side_effect=_fake_ctor),
+            patch(
+                "custom_components.bosch_smart_camera.shc._get_shc_ssl_ctx",
+                return_value=ctx,
+            ),
+            patch(
+                "custom_components.bosch_smart_camera.shc.async_get_clientsession",
+                return_value=mock_session,
+            ) as get_sess,
+            patch("aiohttp.ClientSession") as new_sess,
+            patch("aiohttp.TCPConnector") as new_conn,
         ):
-            mock_ssl.return_value.load_cert_chain = MagicMock()
+            coord.hass.async_add_executor_job = AsyncMock(return_value=ctx)
             await async_shc_request(coord, "GET", "/devices")
-            await async_shc_request(coord, "GET", "/devices")
+            await async_shc_request(coord, "PUT", "/devices", {"a": 1})
 
-        assert len(created) == 1, (
-            f"Expected exactly 1 pooled SHC ClientSession across 2 calls, "
-            f"got {len(created)} — SHC session pooling regressed"
-        )
-
-    @pytest.mark.asyncio
-    async def test_session_rebuilt_when_closed(self):
-        """A closed cached session must be rebuilt, not reused."""
-        from custom_components.bosch_smart_camera.shc import async_shc_request
-
-        coord = _stub_coord_round6()
-        stale_session = MagicMock()
-        stale_session.closed = True
-        coord.shc_session = stale_session
-        stale_connector = MagicMock()
-        stale_connector.closed = False
-        coord.shc_connector = stale_connector
-        coord.shc_connector_key = (
-            coord.options["shc_ip"],
-            coord.options["shc_cert_path"],
-            coord.options["shc_key_path"],
-        )
-
-        fresh_session = MagicMock()
-        fresh_session.closed = False
-        fresh_session.get.return_value = _mock_resp(200, {"ok": True})
-
-        with (
-            patch("ssl.SSLContext") as mock_ssl,
-            patch("aiohttp.TCPConnector"),
-            patch("aiohttp.ClientSession", return_value=fresh_session),
-        ):
-            mock_ssl.return_value.load_cert_chain = MagicMock()
-            result = await async_shc_request(coord, "GET", "/devices")
-
-        assert result == {"ok": True}
-        assert coord.shc_session is fresh_session
+        assert get_sess.call_count == 2
+        assert mock_session.get.call_args.kwargs["ssl"] is ctx
+        assert mock_session.put.call_args.kwargs["ssl"] is ctx
+        new_sess.assert_not_called()
+        new_conn.assert_not_called()
 
 
 class TestAsyncUpdateShcStates:
