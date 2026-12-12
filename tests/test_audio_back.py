@@ -77,8 +77,41 @@ class TestChunking:
         assert list(chunk_pcmu(b"")) == []
 
 
-@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
 class TestConvert:
+    """Process handling is mocked (CI has no ffmpeg); real runs are skipif-guarded."""
+
+    async def _convert_with(self, out: bytes, rc: int) -> bytes:
+        proc = MagicMock()
+        proc.communicate = AsyncMock(return_value=(out, b""))
+        proc.returncode = rc
+        with patch(
+            f"{MOD}.asyncio.create_subprocess_exec", AsyncMock(return_value=proc)
+        ) as spawn:
+            result = await audio_back.convert_to_pcmu("/x.wav")
+        args = spawn.await_args.args
+        assert args[0] == "ffmpeg"
+        assert ("-protocol_whitelist", "file,http,https,tcp,tls,crypto") == (
+            args[4],
+            args[5],
+        )
+        assert args[args.index("-ar") + 1] == "8000"
+        assert args[args.index("-f") + 1] == "mulaw"
+        return result
+
+    async def test_success_returns_output(self) -> None:
+        assert await self._convert_with(b"\x01" * 100, 0) == b"\x01" * 100
+
+    async def test_output_is_capped(self) -> None:
+        big = bytes(audio_back.MAX_PCMU_BYTES + 500)
+        assert len(await self._convert_with(big, 0)) == audio_back.MAX_PCMU_BYTES
+
+    @pytest.mark.parametrize(("out", "rc"), [(b"x", 1), (b"", 0)])
+    async def test_failure_or_empty_output(self, out: bytes, rc: int) -> None:
+        with pytest.raises(AudioBackError) as err:
+            await self._convert_with(out, rc)
+        assert err.value.key == "audio_convert_failed"
+
+    @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
     async def test_wav_to_8k_mono_mulaw(self, tmp_path: Path) -> None:
         wav = tmp_path / "a.wav"
         with wave.open(str(wav), "wb") as w:
@@ -89,6 +122,7 @@ class TestConvert:
         out = await audio_back.convert_to_pcmu(str(wav))
         assert abs(len(out) - 8000) < 200  # ~1 s at 8 kHz, 1 byte/sample
 
+    @pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
     async def test_garbage_raises(self, tmp_path: Path) -> None:
         bad = tmp_path / "b.wav"
         bad.write_bytes(b"not audio at all")
