@@ -7,6 +7,8 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+## [v18.5.0] - 2026-12-12
+
 ### Added
 
 - **`bosch_smart_camera.play_audio` plays a file or text-to-speech through the camera's speaker** (GitHub #93). Pass the camera and a `media-source://` id (TTS, media folder) or the absolute path of a file in an allowed directory; the audio is converted with ffmpeg, streamed to the speaker and the session closes by itself, so no live stream or intercom has to be open. It uses the local data interface (stable local password, no cloud connection, no credential rotation), so it also works while the camera streams to Frigate. Not available while the camera is in privacy mode. Arbitrary http(s) URLs are not accepted. Only admins and automations/scripts may call it. Based on the audio protocol of the official app; not yet verified against a physical camera.
