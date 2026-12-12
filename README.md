@@ -1696,6 +1696,7 @@ All services are available in **Developer Tools → Services** (or via automatio
 |---------|-------------|--------|
 | `bosch_smart_camera.trigger_snapshot` | Force immediate snapshot refresh for all cameras | — |
 | `bosch_smart_camera.open_live_connection` | Open live stream for a specific camera | `camera_id` |
+| `bosch_smart_camera.play_audio` | Play TTS / an audio file through the camera speaker (needs the local data interface and ffmpeg; max. 60 s) | `entity_id`, `media_content_id` |
 | `bosch_smart_camera.rename_camera` | Rename a camera (appears in Bosch app + HA) | `camera_id`, `new_name` |
 | `bosch_smart_camera.invite_friend` | Send camera sharing invitation by email | `email` |
 | `bosch_smart_camera.list_friends` | List all friends and camera shares (persistent notification) | — |

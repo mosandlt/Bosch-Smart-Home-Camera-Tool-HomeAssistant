@@ -99,6 +99,53 @@ def _register_services(hass: HomeAssistant) -> None:
             translation_placeholders={"cam_id_prefix": cam_id[:8]},
         )
 
+    async def handle_play_audio(call: ServiceCall) -> None:
+        """Play a media-source item / allowed local file on a camera speaker."""
+        from .audio_back import AudioBackError, async_play_on_camera
+        from .guards import async_require_admin
+
+        # Admin users and automations/scripts (no user_id) only: a plain
+        # non-admin dashboard user must not be able to talk through a door
+        # camera. Same opt-in as the siren/arm switches (issue #89).
+        await async_require_admin(hass, call.context, allow_system_origin=True)
+        target = call.data.get("entity_id")
+        if isinstance(target, list):
+            target = target[0] if target else None
+        media_id = call.data.get("media_content_id")
+        if not isinstance(target, str) or not target:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="argument_required",
+                translation_placeholders={"argument": "entity_id"},
+            )
+        if not isinstance(media_id, str) or not media_id:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="argument_required",
+                translation_placeholders={"argument": "media_content_id"},
+            )
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            coord = entry.runtime_data
+            if not coord:
+                continue
+            for cam_id, cam in coord.camera_entities.items():
+                if getattr(cam, "entity_id", None) != target:
+                    continue
+                try:
+                    await async_play_on_camera(hass, coord, cam_id, media_id)
+                except AudioBackError as err:
+                    raise HomeAssistantError(
+                        translation_domain=DOMAIN,
+                        translation_key=err.key,
+                        translation_placeholders={"detail": err.detail or "-"},
+                    ) from err
+                return
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="camera_not_found",
+            translation_placeholders={"entity_id": str(target)},
+        )
+
     async def handle_create_rule(call: ServiceCall) -> None:
         """Create a cloud-side schedule rule for a camera."""
         # Local import (not top-level): keeps unittest.mock.patch(
@@ -1713,6 +1760,8 @@ def _register_services(hass: HomeAssistant) -> None:
         hass.services.async_register(
             DOMAIN, "open_live_connection", handle_open_live_connection
         )
+    if not hass.services.has_service(DOMAIN, "play_audio"):
+        hass.services.async_register(DOMAIN, "play_audio", handle_play_audio)
     if not hass.services.has_service(DOMAIN, "create_rule"):
         hass.services.async_register(
             DOMAIN, "create_rule", admin_only_service(hass, handle_create_rule)

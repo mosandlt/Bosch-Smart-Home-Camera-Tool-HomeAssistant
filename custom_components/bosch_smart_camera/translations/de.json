@@ -1070,6 +1070,20 @@
           "description": "Kamera-Entity-ID (z. B. camera.bosch_terrasse). Entweder entity_id oder camera_id verwenden."
         }
       }
+    },
+    "play_audio": {
+      "name": "Audio über Kamera abspielen",
+      "description": "Spielt ein Media-Source-Element (zum Beispiel Text-to-Speech) oder eine erlaubte lokale Audiodatei über den Lautsprecher der Kamera ab. Braucht die lokale Datenschnittstelle; die Kamera darf nicht im Privatmodus sein. Die Wiedergabe endet von selbst, ein Live-Stream oder Intercom muss nicht offen sein.",
+      "fields": {
+        "entity_id": {
+          "name": "Kamera",
+          "description": "Die Kamera-Entität, deren Lautsprecher das Audio abspielt."
+        },
+        "media_content_id": {
+          "name": "Medium",
+          "description": "Eine media-source://-ID (TTS, Medienordner) oder der absolute Pfad einer Datei in einem erlaubten Verzeichnis. Bis zu 60 Sekunden werden abgespielt."
+        }
+      }
     }
   },
   "exceptions": {
@@ -1186,6 +1200,42 @@
     },
     "webhook_send_failed": {
       "message": "Event-Webhook konnte nicht gesendet werden: {reason}"
+    },
+    "camera_not_found": {
+      "message": "Kamera-Entität {entity_id} wurde nicht gefunden"
+    },
+    "audio_needs_local_interface": {
+      "message": "Audio-Wiedergabe braucht die lokale Datenschnittstelle: für diese Kamera aktivieren und das lokale Passwort setzen"
+    },
+    "audio_privacy_on": {
+      "message": "Die Kamera ist im Privatmodus und kann kein Audio abspielen"
+    },
+    "audio_busy": {
+      "message": "Diese Kamera spielt bereits Audio ab"
+    },
+    "audio_media_unresolvable": {
+      "message": "Die Audioquelle konnte nicht aufgelöst werden ({detail})"
+    },
+    "audio_media_unsupported": {
+      "message": "Eine media-source://-ID oder einen absoluten Pfad einer erlaubten lokalen Datei verwenden"
+    },
+    "audio_path_not_allowed": {
+      "message": "Die Datei liegt nicht in einem erlaubten Verzeichnis (allowlist_external_dirs)"
+    },
+    "audio_convert_failed": {
+      "message": "Das Audio konnte mit ffmpeg nicht umgewandelt werden ({detail})"
+    },
+    "audio_camera_unreachable": {
+      "message": "Die Kamera hat auf ihrer lokalen Adresse nicht geantwortet ({detail})"
+    },
+    "audio_auth_rejected": {
+      "message": "Die Kamera hat das lokale Passwort abgelehnt"
+    },
+    "audio_session_rejected": {
+      "message": "Die Kamera hat keine Audio-Sitzung geöffnet ({detail})"
+    },
+    "audio_session_lost": {
+      "message": "Die Audio-Sitzung zur Kamera ging verloren ({detail})"
     }
   },
   "issues": {

@@ -1070,6 +1070,20 @@
           "description": "Camera entity ID (e.g. camera.bosch_terrasse). Use either entity_id or camera_id."
         }
       }
+    },
+    "play_audio": {
+      "name": "Play audio on camera",
+      "description": "Play a media-source item (for example text-to-speech) or an allowed local audio file through the camera's speaker. Needs the local data interface; the camera must not be in privacy mode. Playback ends on its own; no live stream or intercom has to be open.",
+      "fields": {
+        "entity_id": {
+          "name": "Camera",
+          "description": "The camera entity whose speaker plays the audio."
+        },
+        "media_content_id": {
+          "name": "Media",
+          "description": "A media-source:// id (TTS, media folder) or the absolute path of a file inside an allowed directory. Up to 60 seconds are played."
+        }
+      }
     }
   },
   "exceptions": {
@@ -1186,6 +1200,42 @@
     },
     "webhook_send_failed": {
       "message": "Event webhook could not be sent: {reason}"
+    },
+    "camera_not_found": {
+      "message": "Camera entity {entity_id} was not found"
+    },
+    "audio_needs_local_interface": {
+      "message": "Playing audio needs the local data interface: enable it for this camera and set its local password"
+    },
+    "audio_privacy_on": {
+      "message": "The camera is in privacy mode and cannot play audio"
+    },
+    "audio_busy": {
+      "message": "This camera is already playing audio"
+    },
+    "audio_media_unresolvable": {
+      "message": "The audio source could not be resolved ({detail})"
+    },
+    "audio_media_unsupported": {
+      "message": "Use a media-source:// id or an absolute path of an allowed local file"
+    },
+    "audio_path_not_allowed": {
+      "message": "The file is not inside an allowed directory (allowlist_external_dirs)"
+    },
+    "audio_convert_failed": {
+      "message": "The audio could not be converted with ffmpeg ({detail})"
+    },
+    "audio_camera_unreachable": {
+      "message": "The camera did not answer on its local address ({detail})"
+    },
+    "audio_auth_rejected": {
+      "message": "The camera rejected the local password"
+    },
+    "audio_session_rejected": {
+      "message": "The camera refused to open an audio session ({detail})"
+    },
+    "audio_session_lost": {
+      "message": "The audio session to the camera was lost ({detail})"
     }
   },
   "issues": {

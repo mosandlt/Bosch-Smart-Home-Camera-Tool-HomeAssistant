@@ -520,3 +520,28 @@ analyze_camera_ai:
       selector:
         entity:
           domain: camera
+
+play_audio:
+  name: Play audio on camera
+  description: >
+    Play a media-source item (for example text-to-speech) or an allowed local
+    audio file through the camera's speaker. Needs the local data interface.
+  fields:
+    entity_id:
+      name: Camera
+      description: The camera entity whose speaker plays the audio.
+      required: true
+      example: camera.bosch_front_door
+      selector:
+        entity:
+          integration: bosch_smart_camera
+          domain: camera
+    media_content_id:
+      name: Media
+      description: >
+        A media-source:// id (TTS, media folder) or the absolute path of a file
+        inside an allowed directory. Up to 60 seconds are played.
+      required: true
+      example: media-source://media_source/local/parcel.mp3
+      selector:
+        text:
