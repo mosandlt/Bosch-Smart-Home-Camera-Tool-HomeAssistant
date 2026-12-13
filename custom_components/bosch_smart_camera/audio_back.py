@@ -201,6 +201,11 @@ async def _open_session(hass: HomeAssistant, ip: str, user: str, password: str) 
     if status == 401:
         raise AudioBackError("audio_auth_rejected")
     match = _SESSION_ID_RE.search(body) if status == 200 else None
+    _LOGGER.debug(
+        "audio_back: session open http=%s session=%s",
+        status,
+        match.group(1) if match else None,
+    )
     if match is None or match.group(1).lower() == _NO_SESSION:
         raise AudioBackError("audio_session_rejected", f"http={status}")
     return match.group(1)
@@ -245,8 +250,10 @@ async def _check_tunnel_answer(reader: asyncio.StreamReader) -> None:
     """
     try:
         head = await asyncio.wait_for(reader.read(64), TUNNEL_ANSWER_WAIT)
-    except (TimeoutError, OSError):
+    except (TimeoutError, OSError) as err:
+        _LOGGER.debug("audio_back: tunnel stays open (%s)", type(err).__name__)
         return
+    _LOGGER.debug("audio_back: tunnel answer %r", head[:64])
     if not head:
         raise AudioBackError("audio_session_rejected", "tunnel closed")
     match = re.match(rb"HTTP/\d\.\d (\d{3})", head)

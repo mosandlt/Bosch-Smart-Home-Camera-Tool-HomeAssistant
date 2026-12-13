@@ -1232,7 +1232,7 @@
       "message": "Die Kamera hat das lokale Passwort abgelehnt"
     },
     "audio_session_rejected": {
-      "message": "Die Kamera hat keine Audio-Sitzung geöffnet ({detail})"
+      "message": "Die Kamera hat keine Audio-Sitzung geöffnet ({detail}) Steht dort \"tunnel closed\", prüfe, ob Audio für diese Kamera aktiviert ist (Intercom-Schalter)."
     },
     "audio_session_lost": {
       "message": "Die Audio-Sitzung zur Kamera ging verloren ({detail})"

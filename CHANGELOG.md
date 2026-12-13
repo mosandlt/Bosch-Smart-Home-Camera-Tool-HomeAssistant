@@ -7,6 +7,11 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+### Changed
+
+- **`play_audio` logs what the camera answers.** Debug logging for the audio session and the tunnel answer, and the error for a refused tunnel now points at the camera's Intercom (audio) switch.
+- **The v17 upgrade steps cover a failing migration flow.** If the old entry blocks the new setup with an import error, disable the old entry, restart and migrate again.
+
 ## [v18.5.0] - 2026-12-12
 
 ### Added

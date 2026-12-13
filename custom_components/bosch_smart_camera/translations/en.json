@@ -1168,7 +1168,7 @@
       "message": "The camera rejected the local password"
     },
     "audio_session_rejected": {
-      "message": "The camera refused to open an audio session ({detail})"
+      "message": "The camera refused to open an audio session ({detail}) If it says \"tunnel closed\", make sure audio is enabled for this camera (Intercom switch)."
     },
     "audio_session_lost": {
       "message": "The audio session to the camera was lost ({detail})"
