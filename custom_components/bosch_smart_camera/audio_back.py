@@ -33,8 +33,11 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
 import aiohttp
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from .const import DOMAIN
 from .guards import _get_cam_lock
 from .ldi_local import ldi_privacy_on, ldi_source
 from .ldi_rest import async_get_camera_ssl_context
@@ -365,13 +368,46 @@ async def _resolve_source(hass: HomeAssistant, media_content_id: str) -> str:
     raise AudioBackError("audio_media_unsupported")
 
 
+def _speaker_level_entity(hass: HomeAssistant, cam_id: str) -> tuple[str, float]:
+    """Entity id and current value of the camera's speaker-level number.
+
+    The entity is disabled by default; `play_audio` with a volume needs it
+    enabled, because it both sets the level and restores the previous one.
+    """
+    entity_id = er.async_get(hass).async_get_entity_id(
+        "number", DOMAIN, f"bosch_shc_camera_{cam_id}_speaker_level"
+    )
+    state = hass.states.get(entity_id) if entity_id else None
+    try:
+        current = float(state.state) if state is not None else None
+    except ValueError:
+        current = None
+    if entity_id is None or current is None or not 0 <= current <= 100:
+        raise AudioBackError("audio_volume_unavailable")
+    return entity_id, current
+
+
+async def _set_speaker_level(hass: HomeAssistant, entity_id: str, value: float) -> None:
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": entity_id, "value": value},
+        blocking=True,
+    )
+
+
 async def async_play_on_camera(
     hass: HomeAssistant,
     coordinator: BoschCameraCoordinator,
     cam_id: str,
     media_content_id: str,
+    volume: float | None = None,
 ) -> None:
-    """Resolve, convert and play ``media_content_id`` on one camera's speaker."""
+    """Resolve, convert and play ``media_content_id`` on one camera's speaker.
+
+    With ``volume`` (0-100) the speaker level is set for the playback and the
+    previous level restored afterwards, also when the playback fails.
+    """
     source = ldi_source(coordinator, cam_id)
     if source is None:
         raise AudioBackError("audio_needs_local_interface")
@@ -386,4 +422,21 @@ async def async_play_on_camera(
         pcmu = await convert_to_pcmu(src)
         if ldi_privacy_on(coordinator, cam_id) is True:  # changed while converting
             raise AudioBackError("audio_privacy_on")
-        await play_pcmu(hass, ip, user, password, pcmu)
+        if volume is None:
+            await play_pcmu(hass, ip, user, password, pcmu)
+            return
+        # Read under the lock, right before the change, so the restore target
+        # is the level that is current for this playback.
+        entity_id, previous = _speaker_level_entity(hass, cam_id)
+        try:
+            await _set_speaker_level(hass, entity_id, volume)
+            await play_pcmu(hass, ip, user, password, pcmu)
+        finally:
+            try:
+                await asyncio.shield(_set_speaker_level(hass, entity_id, previous))
+            except (HomeAssistantError, OSError):
+                _LOGGER.warning(
+                    "audio_back: could not restore speaker level %s for %s",
+                    previous,
+                    cam_id[:8],
+                )

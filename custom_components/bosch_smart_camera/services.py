@@ -124,6 +124,16 @@ def _register_services(hass: HomeAssistant) -> None:
                 translation_key="argument_required",
                 translation_placeholders={"argument": "media_content_id"},
             )
+        volume = call.data.get("volume")
+        if volume is not None and (
+            isinstance(volume, bool)
+            or not isinstance(volume, int | float)
+            or not 0 <= volume <= 100
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="audio_volume_invalid",
+            )
         for entry in hass.config_entries.async_loaded_entries(DOMAIN):
             coord = entry.runtime_data
             if not coord:
@@ -132,7 +142,9 @@ def _register_services(hass: HomeAssistant) -> None:
                 if getattr(cam, "entity_id", None) != target:
                     continue
                 try:
-                    await async_play_on_camera(hass, coord, cam_id, media_id)
+                    await async_play_on_camera(
+                        hass, coord, cam_id, media_id, volume=volume
+                    )
                 except AudioBackError as err:
                     raise HomeAssistantError(
                         translation_domain=DOMAIN,

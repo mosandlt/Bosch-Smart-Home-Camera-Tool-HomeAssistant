@@ -545,3 +545,18 @@ play_audio:
       example: media-source://media_source/local/parcel.mp3
       selector:
         text:
+    volume:
+      name: Volume
+      description: >
+        Speaker level in percent for this playback. The previous level is
+        restored afterwards. Needs the camera's speaker-level number entity
+        to be enabled (it is disabled by default). Leave empty to keep the
+        current level.
+      required: false
+      example: 40
+      selector:
+        number:
+          min: 0
+          max: 100
+          step: 1
+          unit_of_measurement: "%"

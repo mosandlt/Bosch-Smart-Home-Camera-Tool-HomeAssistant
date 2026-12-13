@@ -525,6 +525,96 @@ class TestPlayOnCamera:
             await audio_back.async_play_on_camera(MagicMock(), coord, "cam1", "/x")
 
 
+class TestVolume:
+    """`volume`: set the speaker level for the playback, restore it after."""
+
+    def _hass(self, state: str | None = "50", entity: str | None = "number.spk") -> Any:
+        hass = MagicMock()
+        hass.services.async_call = AsyncMock()
+        hass.states.get = MagicMock(
+            return_value=None if state is None else SimpleNamespace(state=state)
+        )
+        reg = MagicMock()
+        reg.async_get_entity_id = MagicMock(return_value=entity)
+        self._reg = reg
+        return hass
+
+    async def _play(self, hass: Any, play: AsyncMock, volume: float | None) -> None:
+        with (
+            patch(f"{MOD}.er.async_get", return_value=self._reg),
+            patch(f"{MOD}.ldi_source", return_value=(IP, USER, PW)),
+            patch(f"{MOD}.ldi_privacy_on", return_value=False),
+            patch(f"{MOD}._resolve_source", AsyncMock(return_value="/a")),
+            patch(f"{MOD}.convert_to_pcmu", AsyncMock(return_value=bytes(640))),
+            patch(f"{MOD}.play_pcmu", play),
+        ):
+            await audio_back.async_play_on_camera(
+                hass, SimpleNamespace(), "cam1", "/x", volume=volume
+            )
+
+    def _levels(self, hass: Any) -> list[float]:
+        return [c.args[2]["value"] for c in hass.services.async_call.await_args_list]
+
+    async def test_sets_then_restores(self) -> None:
+        hass = self._hass("50")
+        await self._play(hass, AsyncMock(), 15)
+        assert self._levels(hass) == [15, 50.0]
+        assert self._reg.async_get_entity_id.call_args.args[2] == (
+            "bosch_shc_camera_cam1_speaker_level"
+        )
+
+    async def test_restores_when_playback_fails(self) -> None:
+        hass = self._hass("50")
+        play = AsyncMock(side_effect=AudioBackError("audio_session_lost"))
+        with pytest.raises(AudioBackError):
+            await self._play(hass, play, 15)
+        assert self._levels(hass) == [15, 50.0]
+
+    async def test_restore_failure_is_only_logged(self) -> None:
+        hass = self._hass("50")
+        hass.services.async_call = AsyncMock(
+            side_effect=[None, HomeAssistantError("x")]
+        )
+        await self._play(hass, AsyncMock(), 15)
+
+    async def test_set_failure_prevents_playback(self) -> None:
+        hass = self._hass("50")
+        hass.services.async_call = AsyncMock(
+            side_effect=[HomeAssistantError("x"), None]
+        )
+        play = AsyncMock()
+        with pytest.raises(HomeAssistantError):
+            await self._play(hass, play, 15)
+        play.assert_not_awaited()
+        assert self._levels(hass) == [15, 50.0]  # restore attempted anyway
+
+    @pytest.mark.parametrize(
+        ("state", "entity"),
+        [
+            ("50", None),
+            (None, "number.spk"),
+            ("unavailable", "number.spk"),
+            ("nan", "number.spk"),
+            ("250", "number.spk"),
+        ],
+    )
+    async def test_needs_enabled_entity(
+        self, state: str | None, entity: str | None
+    ) -> None:
+        hass = self._hass(state, entity)
+        play = AsyncMock()
+        with pytest.raises(AudioBackError) as err:
+            await self._play(hass, play, 15)
+        assert err.value.key == "audio_volume_unavailable"
+        play.assert_not_awaited()
+        hass.services.async_call.assert_not_awaited()
+
+    async def test_no_volume_leaves_level_alone(self) -> None:
+        hass = self._hass("50")
+        await self._play(hass, AsyncMock(), None)
+        hass.services.async_call.assert_not_awaited()
+
+
 class TestService:
     """Service handler: argument validation, admin gate, error translation."""
 
@@ -603,6 +693,33 @@ class TestService:
         ) as play:
             await handler(self._call(entity_id="camera.front", media_content_id="/a"))
         assert play.await_args.args[1:] == (coord, "cam1", "/a")
+
+    @pytest.mark.parametrize("volume", [-1, 101, True, "loud"])
+    async def test_invalid_volume_rejected(self, volume: Any) -> None:
+        from homeassistant.exceptions import ServiceValidationError
+
+        cam = SimpleNamespace(entity_id="camera.front")
+        _hass, handler = self._handler(SimpleNamespace(camera_entities={"c": cam}))
+        with pytest.raises(ServiceValidationError) as err:
+            await handler(
+                self._call(
+                    entity_id="camera.front", media_content_id="/a", volume=volume
+                )
+            )
+        assert err.value.translation_key == "audio_volume_invalid"
+
+    async def test_volume_is_passed_on(self) -> None:
+        cam = SimpleNamespace(entity_id="camera.front")
+        coord = SimpleNamespace(camera_entities={"cam1": cam})
+        _hass, handler = self._handler(coord)
+        with patch(
+            "custom_components.bosch_smart_camera.audio_back.async_play_on_camera",
+            AsyncMock(),
+        ) as play:
+            await handler(
+                self._call(entity_id="camera.front", media_content_id="/a", volume=40)
+            )
+        assert play.await_args.kwargs == {"volume": 40}
 
     async def test_skips_unloaded_entry_and_other_cameras(self) -> None:
         other = SimpleNamespace(entity_id="camera.other")

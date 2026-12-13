@@ -1082,6 +1082,10 @@
         "media_content_id": {
           "name": "Medium",
           "description": "Eine media-source://-ID (TTS, Medienordner) oder der absolute Pfad einer Datei in einem erlaubten Verzeichnis. Bis zu 60 Sekunden werden abgespielt."
+        },
+        "volume": {
+          "name": "Lautstärke",
+          "description": "Lautsprecherpegel in Prozent für diese Wiedergabe. Der vorherige Pegel wird danach wiederhergestellt. Braucht die aktivierte Number-Entität für den Lautsprecherpegel der Kamera (standardmäßig deaktiviert). Leer lassen, um den aktuellen Pegel zu behalten."
         }
       }
     }
@@ -1209,6 +1213,12 @@
     },
     "audio_privacy_on": {
       "message": "Die Kamera ist im Privatmodus und kann kein Audio abspielen"
+    },
+    "audio_volume_invalid": {
+      "message": "Die Lautstärke muss eine Zahl zwischen 0 und 100 sein"
+    },
+    "audio_volume_unavailable": {
+      "message": "Für die Lautstärke-Option muss die Number-Entität für den Lautsprecherpegel dieser Kamera aktiviert sein (standardmäßig deaktiviert)"
     },
     "audio_busy": {
       "message": "Diese Kamera spielt bereits Audio ab"

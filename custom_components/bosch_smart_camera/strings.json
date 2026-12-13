@@ -1082,6 +1082,10 @@
         "media_content_id": {
           "name": "Media",
           "description": "A media-source:// id (TTS, media folder) or the absolute path of a file inside an allowed directory. Up to 60 seconds are played."
+        },
+        "volume": {
+          "name": "Volume",
+          "description": "Speaker level in percent for this playback. The previous level is restored afterwards. Needs the camera's speaker-level number entity to be enabled (it is disabled by default). Leave empty to keep the current level."
         }
       }
     }
@@ -1209,6 +1213,12 @@
     },
     "audio_privacy_on": {
       "message": "The camera is in privacy mode and cannot play audio"
+    },
+    "audio_volume_invalid": {
+      "message": "The volume must be a number between 0 and 100"
+    },
+    "audio_volume_unavailable": {
+      "message": "The speaker-level number entity of this camera must be enabled (it is disabled by default) for the volume option"
     },
     "audio_busy": {
       "message": "This camera is already playing audio"

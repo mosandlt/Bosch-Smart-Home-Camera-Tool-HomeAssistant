@@ -7,6 +7,10 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+### Added
+
+- `play_audio` has an optional `volume` (0-100): the camera's speaker level is set for the playback and the previous level restored afterwards, also when the playback fails (#93). It needs the camera's speaker-level number entity to be enabled (it is disabled by default).
+
 ## [v18.5.0] - 2026-12-12
 
 ### Fixed
