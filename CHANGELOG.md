@@ -7,16 +7,20 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
-### Changed
-
-- **`play_audio` logs what the camera answers.** Debug logging for the audio session and the tunnel answer, and the error for a refused tunnel now points at the camera's Intercom (audio) switch.
-- **The v17 upgrade steps cover a failing migration flow.** If the old entry blocks the new setup with an import error, disable the old entry, restart and migrate again.
-
 ## [v18.5.0] - 2026-12-12
+
+### Fixed
+
+- **REMOTE live view works again when the cloud names its tracks `&stream=video|audio`** (GitHub #95, swoop76). The REMOTE front door dropped that suffix from every SETUP, so the Bosch cloud proxy answered 400 Bad Request and no image appeared. Only those two exact track names are carried over; nothing else from the client reaches the upstream URI.
 
 ### Added
 
 - **`bosch_smart_camera.play_audio` plays a file or text-to-speech through the camera's speaker** (GitHub #93). Pass the camera and a `media-source://` id (TTS, media folder) or the absolute path of a file in an allowed directory; the audio is converted with ffmpeg, streamed to the speaker and the session closes by itself, so no live stream or intercom has to be open. It uses the local data interface (stable local password, no cloud connection, no credential rotation), so it also works while the camera streams to Frigate. Not available while the camera is in privacy mode. Arbitrary http(s) URLs are not accepted. Only admins and automations/scripts may call it. Based on the audio protocol of the official app; not yet verified against a physical camera.
+
+### Changed
+
+- **`play_audio` logs what the camera answers.** Debug logging for the audio session and the tunnel answer, and the error for a refused tunnel now points at the camera's Intercom (audio) switch.
+- **The v17 upgrade steps cover a failing migration flow.** If the old entry blocks the new setup with an import error, disable the old entry, restart and migrate again.
 
 ## [v18.4.0] - 2026-12-10
 

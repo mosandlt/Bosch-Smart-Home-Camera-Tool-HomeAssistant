@@ -108,6 +108,11 @@ _LOGGER = logging.getLogger(__name__)
 _INNER_CONNECT_TIMEOUT = 10.0
 _MAX_HEAD_BYTES = 64 * 1024
 _TRACK_RE = re.compile(r"/(streamid|trackID)=(\d{1,3})$")
+# The Bosch cloud SDP names its tracks with a trailing query
+# (`...&stream=video` / `...&stream=audio`). SETUP without it gets a 400 from
+# the cloud proxy (GitHub #95). Anchored, two literal values only, so no other
+# client-supplied text ever reaches the upstream URI.
+_STREAM_RE = re.compile(r"&(stream=(?:video|audio))$")
 
 
 @dataclass(frozen=True)
@@ -155,10 +160,14 @@ class _PathRewriteRelay(CSeqCompensation):
 
     def _rewritten_uri(self, request: bytes = b"") -> str:
         uri = f"rtsp://127.0.0.1:{self._target.port}{self._target.path}"
+        line = request.split(b"\r\n", 1)[0].decode("utf-8", errors="replace")
+        parts = line.split(" ")
+        target = parts[1] if len(parts) >= 3 else ""
+        stream = _STREAM_RE.search(target)
+        if stream:
+            uri += f"&{stream.group(1)}"
         if self._target.keep_track:
-            line = request.split(b"\r\n", 1)[0].decode("utf-8", errors="replace")
-            parts = line.split(" ")
-            match = _TRACK_RE.search(parts[1]) if len(parts) >= 3 else None
+            match = _TRACK_RE.search(target)
             if match:
                 uri += f"/{match.group(1)}={match.group(2)}"
         return uri

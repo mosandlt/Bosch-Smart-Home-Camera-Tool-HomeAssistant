@@ -676,6 +676,43 @@ class TestPathRewriteRelayUnit:
             relay._rewritten_uri() == "rtsp://127.0.0.1:9999/hashZZZ/rtsp_tunnel?inst=1"
         )
 
+    @pytest.mark.parametrize("track", ["video", "audio"])
+    def test_cloud_stream_track_suffix_is_kept(self, track):
+        """GitHub #95: the Bosch cloud SDP names tracks `...&stream=video|audio`;
+        dropping the suffix made the cloud proxy answer SETUP with 400."""
+        relay = _PathRewriteRelay(
+            "camFFFFFF",
+            client_reader=None,  # type: ignore[arg-type]
+            client_writer=None,  # type: ignore[arg-type]
+            target=RemoteTarget(port=9999, path="/hashZZZ/rtsp_tunnel?inst=1"),
+            first_request=b"",
+        )
+        req = (
+            f"SETUP rtsp://x:1/rtsp_tunnel?inst=1&stream={track} RTSP/1.0\r\nCSeq: 3\r\n\r\n"
+        ).encode()
+        assert (
+            relay._rewritten_uri(req)
+            == f"rtsp://127.0.0.1:9999/hashZZZ/rtsp_tunnel?inst=1&stream={track}"
+        )
+
+    @pytest.mark.parametrize(
+        "suffix",
+        ["&stream=other", "&stream=video&x=1", "&stream=video/../x", "stream=video"],
+    )
+    def test_other_suffixes_never_reach_upstream(self, suffix):
+        relay = _PathRewriteRelay(
+            "camFFFFFF",
+            client_reader=None,  # type: ignore[arg-type]
+            client_writer=None,  # type: ignore[arg-type]
+            target=RemoteTarget(port=9999, path="/hashZZZ/rtsp_tunnel?inst=1"),
+            first_request=b"",
+        )
+        req = f"SETUP rtsp://x:1/rtsp_tunnel?inst=1{suffix} RTSP/1.0\r\nCSeq: 3\r\n\r\n".encode()
+        assert (
+            relay._rewritten_uri(req)
+            == "rtsp://127.0.0.1:9999/hashZZZ/rtsp_tunnel?inst=1"
+        )
+
     @pytest.mark.asyncio
     async def test_drain_requests_holds_back_incomplete_head(self):
         """A request whose headers haven't fully arrived yet must be held
