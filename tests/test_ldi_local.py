@@ -46,6 +46,8 @@ PW = "fake-sticker-pw"
 RESTREAM = "rtsp://127.0.0.1:18554/ldi_11111111"
 LDI = "custom_components.bosch_smart_camera.ldi_local"
 _PATH_HIGH = "/rtsp_tunnel?line=1&inst=1&enableaudio=1"
+# What go2rtc is given: the source plus go2rtc options (#94: no ONVIF backchannel).
+_GO2RTC_OPTS = "#backchannel=0"
 
 
 @pytest.fixture(autouse=True)
@@ -192,7 +194,10 @@ class TestOpen:
         assert res is not None
         probe_mock.assert_awaited_once()
         ensure_mock.assert_awaited_once_with(
-            c, CAM, f"rtsps://localuser:{PW}@{IP}:9554{_PATH_HIGH}", force=True
+            c,
+            CAM,
+            f"rtsps://localuser:{PW}@{IP}:9554{_PATH_HIGH}{_GO2RTC_OPTS}",
+            force=True,
         )
         assert res["_connection_type"] == "LOCAL"
         assert res["_ldi"] is True
@@ -240,9 +245,15 @@ class TestOpen:
             await open_ldi_connection(c, CAM, (IP, LDI_USER, password))  # type: ignore[arg-type]
         src = ensure_mock.await_args.args[2]
         assert (
-            src == f"rtsps://localuser:{quote(password, safe='')}@{IP}:9554{_PATH_HIGH}"
+            src
+            == f"rtsps://localuser:{quote(password, safe='')}@{IP}:9554{_PATH_HIGH}{_GO2RTC_OPTS}"
         )
         assert src.count("@") == 1
+
+    def test_snapshot_url_has_no_go2rtc_options(self) -> None:
+        """#94: the options are go2rtc-only; ffmpeg/snapshot URLs must stay plain."""
+        assert "#" not in ldi_local.ldi_source_url(IP, LDI_USER, PW)
+        assert ldi_local.GO2RTC_SOURCE_OPTIONS == "#backchannel=0"
 
     def test_source_url_quotes_user_too(self) -> None:
         assert (
@@ -350,7 +361,7 @@ class TestEnsureLdiStream:
         ) as ensure:
             assert await ldi_local.ensure_ldi_stream(c, CAM) == RESTREAM  # type: ignore[arg-type]
         ensure.assert_awaited_once_with(
-            c, CAM, f"rtsps://localuser:{PW}@{IP}:9554{_PATH_HIGH}"
+            c, CAM, f"rtsps://localuser:{PW}@{IP}:9554{_PATH_HIGH}{_GO2RTC_OPTS}"
         )
 
     @pytest.mark.asyncio

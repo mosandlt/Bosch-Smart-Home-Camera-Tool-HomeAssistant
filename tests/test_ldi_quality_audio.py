@@ -77,7 +77,7 @@ class TestMainStream:
         ) as ensure:
             assert await ldi_local.ensure_ldi_stream(c, CAM) == RESTREAM  # type: ignore[arg-type]
         ensure.assert_awaited_once_with(
-            c, CAM, f"{BASE}?line=1&inst={inst}&enableaudio=1"
+            c, CAM, f"{BASE}?line=1&inst={inst}&enableaudio=1#backchannel=0"
         )
 
     @pytest.mark.asyncio
@@ -104,7 +104,7 @@ class TestMainStream:
             res = await ldi_local.open_ldi_connection(c, CAM, (IP, "localuser", PW))  # type: ignore[arg-type]
         assert res is not None
         assert ensure_mock.await_args.args[2] == (
-            f"{BASE}?line=1&inst={inst}&enableaudio=1"
+            f"{BASE}?line=1&inst={inst}&enableaudio=1#backchannel=0"
         )
         # cloud-equivalent id (1 high, 4 low): never the "clamped to 2" marker
         assert c._quality_effective_inst[CAM] == (4 if quality == "low" else 1)
@@ -116,11 +116,15 @@ class TestMainStream:
         c = _with_go2rtc(fake)
         c.get_quality = lambda _cid: quality["q"]  # type: ignore[assignment]
         assert await ldi_local.ensure_ldi_stream(c, CAM) == RESTREAM  # type: ignore[arg-type]
-        assert fake.streams["ldi_11111111"] == [f"{BASE}?line=1&inst=1&enableaudio=1"]
+        assert fake.streams["ldi_11111111"] == [
+            f"{BASE}?line=1&inst=1&enableaudio=1#backchannel=0"
+        ]
         quality["q"] = "low"
         assert await ldi_local.ensure_ldi_stream(c, CAM) == RESTREAM  # type: ignore[arg-type]
         # replaced, not added to: exactly one producer, now the low stream
-        assert fake.streams["ldi_11111111"] == [f"{BASE}?line=1&inst=2&enableaudio=1"]
+        assert fake.streams["ldi_11111111"] == [
+            f"{BASE}?line=1&inst=2&enableaudio=1#backchannel=0"
+        ]
         assert len(fake.puts) == 2
 
     @pytest.mark.asyncio
@@ -143,9 +147,11 @@ class TestLowVariant:
         low = await ldi_local.ensure_ldi_stream(c, CAM, low=True)  # type: ignore[arg-type]
         assert main == "rtsp://127.0.0.1:18554/ldi_11111111"
         assert low == "rtsp://127.0.0.1:18554/ldi_11111111_low"
-        assert fake.streams["ldi_11111111"] == [f"{BASE}?line=1&inst=1&enableaudio=1"]
+        assert fake.streams["ldi_11111111"] == [
+            f"{BASE}?line=1&inst=1&enableaudio=1#backchannel=0"
+        ]
         assert fake.streams["ldi_11111111_low"] == [
-            f"{BASE}?line=1&inst=2&enableaudio=1"
+            f"{BASE}?line=1&inst=2&enableaudio=1#backchannel=0"
         ]
 
     @pytest.mark.asyncio

@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import ldi_go2rtc
 from .ldi_local import (
+    GO2RTC_SOURCE_OPTIONS,
     LDI_INST_PREVIEW,
     VARIANT_SNAP,
     ldi_privacy_on,
@@ -105,7 +106,8 @@ async def fetch_snapshot(
         url = await ldi_go2rtc.ensure_stream(
             coordinator,
             cam_id,
-            ldi_source_url(ip, user, password, inst=LDI_INST_PREVIEW, audio=False),
+            ldi_source_url(ip, user, password, inst=LDI_INST_PREVIEW, audio=False)
+            + GO2RTC_SOURCE_OPTIONS,
             variant=VARIANT_SNAP,
         )
         frame = (

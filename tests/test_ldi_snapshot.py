@@ -28,6 +28,7 @@ from tests.test_ldi_local import CAM, IP, PW, _coord
 
 JPEG = b"\xff\xd8\xff\xe0fake-preview-frame"
 SNAP_SRC = f"rtsps://localuser:{PW}@{IP}:9554/rtsp_tunnel?line=1&inst=3&enableaudio=0"
+SNAP_SRC_GO2RTC = SNAP_SRC + "#backchannel=0"
 
 
 class _Frame:
@@ -85,7 +86,7 @@ class TestFetchSnapshot:
         c = _coord_snap(go2rtc)
         assert await snap.fetch_snapshot(c, CAM) == JPEG  # type: ignore[arg-type]
         # own stream, preview stream without audio; the main stream is untouched
-        assert go2rtc.streams == {"ldi_11111111_snap": [SNAP_SRC]}
+        assert go2rtc.streams == {"ldi_11111111_snap": [SNAP_SRC_GO2RTC]}
         assert go2rtc.frames == ["ldi_11111111_snap"]
 
     @pytest.mark.asyncio

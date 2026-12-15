@@ -698,16 +698,27 @@ async def _probe_camera(
     return probe
 
 
+# go2rtc source options for the camera's RTSP session. go2rtc tries an ONVIF
+# backchannel SETUP first, which the camera can answer by closing the session
+# (EOF), after which the audio track is lost (#94). The integration has no
+# go2rtc-backchannel consumer (talkback runs elsewhere), so it is disabled,
+# as on the LOCAL TLS-proxy path (ldi_go2rtc.lan_restream_url).
+GO2RTC_SOURCE_OPTIONS = "#backchannel=0"
+
+
 def _main_source_url(
     coordinator: BoschCameraCoordinator, cam_id: str, source: tuple[str, str, str]
 ) -> str:
     """Source of the main stream: stream and audio as the camera is set up."""
     ip, user, password = source
-    return ldi_source_url(
-        ip,
-        user,
-        password,
-        inst=ldi_inst_for_quality(_quality(coordinator, cam_id)),
+    return (
+        ldi_source_url(
+            ip,
+            user,
+            password,
+            inst=ldi_inst_for_quality(_quality(coordinator, cam_id)),
+        )
+        + GO2RTC_SOURCE_OPTIONS
     )
 
 
@@ -733,7 +744,8 @@ async def ensure_ldi_stream(
         return await ldi_go2rtc.ensure_stream(
             coordinator,
             cam_id,
-            ldi_source_url(ip, user, password, inst=LDI_INST_LOW),
+            ldi_source_url(ip, user, password, inst=LDI_INST_LOW)
+            + GO2RTC_SOURCE_OPTIONS,
             variant=VARIANT_LOW,
         )
     url = await ldi_go2rtc.ensure_stream(

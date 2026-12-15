@@ -280,6 +280,31 @@ class TestRegister:
         assert fake.streams[NAME] == [SRC]
 
     @pytest.mark.asyncio
+    async def test_running_producer_without_option_fragment_is_kept(
+        self, go2rtc: FakeGo2rtc, session: Any
+    ) -> None:
+        """#94: a connected producer reports the dialled URL without `#options`;
+        after a failed tick (known=False) it must not be deleted and re-added."""
+        fake = server = go2rtc
+        fake.streams[NAME] = [SRC]
+        ep = await _endpoint(server, session)
+        with_opts = SRC + "#backchannel=0"
+        assert await ldi_go2rtc.register_stream(ep, NAME, with_opts, known=False)
+        assert fake.puts == []
+        assert fake.streams[NAME] == [SRC]
+
+    @pytest.mark.asyncio
+    async def test_producer_with_other_options_is_replaced(
+        self, go2rtc: FakeGo2rtc, session: Any
+    ) -> None:
+        fake = server = go2rtc
+        fake.streams[NAME] = ["rtsps://other@10.0.0.1:9554/x"]
+        ep = await _endpoint(server, session)
+        with_opts = SRC + "#backchannel=0"
+        assert await ldi_go2rtc.register_stream(ep, NAME, with_opts, known=False)
+        assert fake.puts == [(NAME, with_opts)]
+
+    @pytest.mark.asyncio
     async def test_yaml_400_is_in_memory_success(
         self, go2rtc: FakeGo2rtc, session: Any
     ) -> None:

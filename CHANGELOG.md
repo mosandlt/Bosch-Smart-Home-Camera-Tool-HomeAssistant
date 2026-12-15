@@ -7,6 +7,12 @@ versions see this file or the [GitHub Releases page](https://github.com/mosandlt
 
 ## [Unreleased]
 
+## [v18.5.2] - 2026-12-15
+
+### Fixed
+
+- Local data interface: the camera's go2rtc source no longer lets go2rtc try the ONVIF backchannel first (`#backchannel=0`, as on the LOCAL TLS-proxy path). On some Gen2 cameras the live stream, the external-recorder endpoint and Mini-NVR could end up without audio although the camera itself delivered AAC (#94). A running go2rtc producer is no longer deleted and re-registered after a failed tick (it reports its URL without the option part), and the snapshot stream gets the same option.
+
 ## [v18.5.1] - 2026-12-13
 
 ### Added

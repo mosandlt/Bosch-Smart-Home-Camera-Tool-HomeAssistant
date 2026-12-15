@@ -196,9 +196,18 @@ async def register_stream(
     producers = await _producers(endpoint, name)
     if producers is None:
         return False
-    if len(producers) == 1 and (known or producers[0] == source):
+    # A connected producer reports the URL go2rtc dialled, without the
+    # `#option` part (userinfo is percent-encoded, so a '#' here is an option).
+    if len(producers) == 1 and (
+        known or producers[0] in (source, source.split("#", 1)[0])
+    ):
         return True
     if producers:
+        _LOGGER.debug(
+            "go2rtc stream %s: %d producer(s) differ from the source, replacing",
+            name,
+            len(producers),
+        )
         await _delete(endpoint, name)
     if not await _put(endpoint, name, source):
         return False
